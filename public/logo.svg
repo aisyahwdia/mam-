@@ -1,0 +1,21 @@
+<svg width="260" height="260" viewBox="0 0 260 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_8_45)">
+<path d="M260 0H0V260H260V0Z" fill="white"/>
+<path d="M130 37C189 35 235 70 237 126C240 183 196 222 132 224C70 226 23 188 23 132C21 77 66 39 130 37Z" fill="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M95.9999 77C106 61 130 66 142 73C154 79 174 72 181 91C185 103 180 112 188 124C200 143 188 153 185 167C181 187 159 188 144 192C127 202 110 193 96.9999 191C78.9999 192 66.9999 178 70.9999 162C73.9999 149 61.9999 141 66.9999 126C70.9999 114 79.9999 112 79.9999 98C79.9999 86 84.9999 79 95.9999 77Z" fill="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M129 99C151 97 168 113 167 135C167 155 152 170 130 170C108 171 92 155 93 134C92 114 108 99 129 99Z" fill="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M116 132.8C118.099 132.8 119.8 131.099 119.8 129C119.8 126.901 118.099 125.2 116 125.2C113.901 125.2 112.2 126.901 112.2 129C112.2 131.099 113.901 132.8 116 132.8Z" fill="#111111"/>
+<path d="M144 131.8C146.099 131.8 147.8 130.099 147.8 128C147.8 125.901 146.099 124.2 144 124.2C141.901 124.2 140.2 125.901 140.2 128C140.2 130.099 141.901 131.8 144 131.8Z" fill="#111111"/>
+<path d="M120 143C124 152 136 153 141 142" stroke-width="4.5" stroke-linecap="round" stroke="#111111"/>
+<path d="M79 146C66 159 53 154 49 140" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M181 146C194 159 207 153 210 139" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M47 153V120M37 104V115C37 125 57 125 57 115V104M47 102V119" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" stroke="#111111"/>
+<path d="M211 116V153" stroke-width="4.5" stroke-linecap="round" stroke="#111111"/>
+<path d="M211 98C205 98 201 104 202 111C202 117 206 121 211 121C217 121 220 116 220 110C220 103 217 98 211 98Z" fill="#111111"/>
+</g>
+<defs>
+<clipPath id="clip0_8_45">
+<rect width="260" height="260" fill="white"/>
+</clipPath>
+</defs>
+</svg>

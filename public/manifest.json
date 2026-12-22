@@ -1,0 +1,17 @@
+{
+  "name": "MAM! — Personal Food Diary",
+  "short_name": "MAM!",
+  "description": "Personal culinary journal & interactive photo cluster map with monochrome comic aesthetic",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F7F3",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
