@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Trash2, MapPin } from "lucide-react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, Trash2, MapPin, Share2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StarRating } from "@/components/StarRating";
+import { BeRealShareModal } from "@/components/BeRealShareModal";
 import type { JournalRecord } from "@/lib/types";
 
 const MiniPinMap = dynamic(() => import("@/components/MiniPinMap"), { ssr: false });
@@ -14,11 +15,14 @@ const MiniPinMap = dynamic(() => import("@/components/MiniPinMap"), { ssr: false
 export default function JournalDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [record, setRecord] = useState<JournalRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [bwMode, setBwMode] = useState(true);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [deleting, setDeleting] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [username, setUsername] = useState("PENJELAJAHMIE");
 
   useEffect(() => {
     fetch(`/api/journals/${params.id}`)
@@ -27,9 +31,21 @@ export default function JournalDetailPage() {
         const data = await res.json();
         return data.journal as JournalRecord;
       })
-      .then((item) => setRecord(item))
+      .then((item) => {
+        setRecord(item);
+        if (item && searchParams.get("share") === "1") {
+          setShareOpen(true);
+        }
+      })
       .finally(() => setLoading(false));
-  }, [params.id]);
+
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.user?.username) setUsername(String(d.user.username).toUpperCase());
+      })
+      .catch(() => {});
+  }, [params.id, searchParams]);
 
   async function handleDelete() {
     if (!record || !confirm(`Hapus ulasan "${record.title}"?`)) return;
@@ -99,15 +115,25 @@ export default function JournalDetailPage() {
           <span className="font-display font-semibold text-[17px]">
             Detail Ulasan
           </span>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleting}
-            aria-label="Hapus ulasan"
-            className="w-10 h-10 rounded-full bg-paper-white border-[1.6px] border-ink-black shadow-ink-sm flex items-center justify-center hover:bg-doodle-yellow transition-colors disabled:opacity-50"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label="Share kartu BeReal"
+              className="w-10 h-10 rounded-full bg-doodle-yellow border-[1.6px] border-ink-black shadow-ink-sm flex items-center justify-center hover:translate-y-[-1px] transition-transform"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              aria-label="Hapus ulasan"
+              className="w-10 h-10 rounded-full bg-paper-white border-[1.6px] border-ink-black shadow-ink-sm flex items-center justify-center hover:bg-doodle-yellow transition-colors disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
         </header>
 
         {/* Hero Photo Frame with B&W / Asli toggle */}
@@ -221,6 +247,13 @@ export default function JournalDetailPage() {
           </Link>
         </section>
       </div>
+
+      <BeRealShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        record={record}
+        username={username}
+      />
     </AppShell>
   );
 }

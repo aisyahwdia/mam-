@@ -1,5 +1,5 @@
 const CACHE_NAME = "mam-diary-v1";
-const STATIC_ASSETS = ["/", "/map", "/new", "/profile", "/login", "/logo.svg", "/manifest.json"];
+const STATIC_ASSETS = ["/", "/map", "/wishlist", "/new", "/profile", "/login", "/logo.svg", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

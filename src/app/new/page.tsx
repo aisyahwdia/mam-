@@ -222,7 +222,7 @@ export default function NewJournalPage() {
         return;
       }
       clearFormDraft();
-      router.push(`/journals/${data.journal.id}`);
+      router.push(`/journals/${data.journal.id}?share=1`);
     } catch {
       // Save to offline IndexedDB queue seamlessly!
       await enqueueOfflineJournal({

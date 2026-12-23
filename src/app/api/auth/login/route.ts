@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { findUserByIdentifier, getDemoUser } from "@/lib/db";
+import { findUserByIdentifier } from "@/lib/db";
 import { createSessionToken, getSessionCookieConfig } from "@/lib/auth";
 import { loginSchema } from "@/lib/validation";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -17,21 +17,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-
-    // Guest demo mode shortcut (still issues real HTTP-only signed JWT cookie!)
-    if (body?.guest === true) {
-      const demo = getDemoUser();
-      const token = await createSessionToken({
-        userId: demo.id,
-        username: demo.username,
-        displayName: demo.displayName,
-        role: demo.role,
-      });
-      const res = NextResponse.json({ user: demo, guest: true });
-      res.cookies.set(getSessionCookieConfig(token));
-      return res;
-    }
-
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -40,10 +25,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = findUserByIdentifier(parsed.data.identifier);
+    const user = await findUserByIdentifier(parsed.data.identifier);
     if (!user || !bcrypt.compareSync(parsed.data.password, user.passwordHash)) {
       return NextResponse.json(
-        { error: "Username/email atau password salah. Demo: demo@mam.id / mam12345" },
+        { error: "Username/email atau password salah." },
         { status: 401 }
       );
     }

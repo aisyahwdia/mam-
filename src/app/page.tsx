@@ -8,11 +8,16 @@ import { SparkleButton } from "@/components/SparkleButton";
 import { StarRating } from "@/components/StarRating";
 import { useOfflineStatus } from "@/components/OfflineProvider";
 import { cacheJournalsLocally, getCachedJournals } from "@/lib/offline-db";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
 import { FOOD_CATEGORIES, type JournalRecord } from "@/lib/types";
 
 export default function JournalFeedPage() {
-  const [journals, setJournals] = useState<JournalRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [journals, setJournals] = useState<JournalRecord[]>(
+    () => getClientCache<JournalRecord[]>("journals") ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getClientCache<JournalRecord[]>("journals") === null
+  );
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("Semua");
   const [bwMode, setBwMode] = useState(true);
@@ -21,14 +26,17 @@ export default function JournalFeedPage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      setLoading(true);
+      const hasCached = getClientCache<JournalRecord[]>("journals") !== null;
+      if (!hasCached) setLoading(true);
       try {
         const res = await fetch("/api/journals", { cache: "no-store" });
         if (!res.ok) throw new Error("network");
         const data = await res.json();
         if (active) {
-          setJournals(data.journals || []);
-          cacheJournalsLocally(data.journals || []);
+          const list = data.journals || [];
+          setJournals(list);
+          setClientCache("journals", list);
+          cacheJournalsLocally(list);
         }
       } catch {
         const cached = await getCachedJournals();

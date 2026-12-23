@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Map, Plus, User, WifiOff, RefreshCw } from "lucide-react";
+import { BookOpen, Map, Plus, Bookmark, User, WifiOff, RefreshCw } from "lucide-react";
 import { useOfflineStatus } from "./OfflineProvider";
 
 interface AppShellProps {
@@ -30,6 +30,7 @@ export function AppShell({ children, fullBleed = false, stats }: AppShellProps) 
   const navItems = [
     { href: "/", label: "Jurnal Makan", icon: BookOpen, active: pathname === "/" || pathname.startsWith("/journals") },
     { href: "/map", label: "Peta Album", icon: Map, active: pathname === "/map" },
+    { href: "/wishlist", label: "Wishlist", icon: Bookmark, active: pathname === "/wishlist" },
     { href: "/new", label: "Catat Makan", icon: Plus, active: pathname === "/new" },
     { href: "/profile", label: "Profil & Log", icon: User, active: pathname === "/profile" },
   ];
@@ -170,6 +171,17 @@ export function AppShell({ children, fullBleed = false, stats }: AppShellProps) 
           className="w-12 h-12 rounded-full bg-ink-black text-paper-white flex items-center justify-center border-[1.5px] border-ink-black shadow-ink-sm active:translate-y-[1px]"
         >
           <Plus className="w-6 h-6 stroke-[2.5]" />
+        </Link>
+        <Link
+          href="/wishlist"
+          aria-label="Wishlist"
+          className={`w-[42px] h-[42px] rounded-full flex items-center justify-center border-[1.5px] transition-colors ${
+            pathname === "/wishlist"
+              ? "bg-doodle-yellow border-ink-black"
+              : "bg-paper-white border-transparent"
+          }`}
+        >
+          <Bookmark className="w-5 h-5 stroke-[2]" />
         </Link>
         <Link
           href="/profile"

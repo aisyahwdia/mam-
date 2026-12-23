@@ -98,3 +98,17 @@ export interface MapClusterFeature {
   recordIds: string[];
   expansionZoom?: number;
 }
+
+export interface WishlistItem {
+  id: string;
+  userId: string;
+  title: string;
+  category: FoodCategory;
+  area: string;
+  note: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  visited: boolean;
+  createdAt: string;
+}

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { getPendingSyncCount, syncPendingJournals } from "@/lib/offline-db";
+import { WishlistProximityNotifier } from "@/components/WishlistProximityNotifier";
 
 interface OfflineContextValue {
   isOnline: boolean;
@@ -81,6 +82,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       value={{ isOnline, pendingCount, isSyncing, syncNow, refreshPending }}
     >
       {children}
+      <WishlistProximityNotifier />
     </OfflineContext.Provider>
   );
 }

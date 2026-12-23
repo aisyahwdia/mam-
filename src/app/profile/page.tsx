@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { LogOut, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useOfflineStatus } from "@/components/OfflineProvider";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
 import type { ActivityLog } from "@/lib/types";
 
 interface StatsData {
@@ -17,26 +18,37 @@ interface StatsData {
   monthlyGoal: number;
 }
 
+const DEFAULT_STATS: StatsData = {
+  totalPlaces: 0,
+  totalCities: 0,
+  totalPhotos: 0,
+  avgRating: 0,
+  level: 1,
+  monthlyGoal: 20,
+};
+
 export default function ProfileDashboardPage() {
   const router = useRouter();
   const { isOnline, pendingCount, isSyncing, syncNow } = useOfflineStatus();
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
-  const [stats, setStats] = useState<StatsData>({
-    totalPlaces: 0,
-    totalCities: 0,
-    totalPhotos: 0,
-    avgRating: 0,
-    level: 1,
-    monthlyGoal: 20,
-  });
+  const [logs, setLogs] = useState<ActivityLog[]>(
+    () => getClientCache<ActivityLog[]>("activityLogs") ?? []
+  );
+  const [stats, setStats] = useState<StatsData>(
+    () => getClientCache<StatsData>("dashboardStats") ?? DEFAULT_STATS
+  );
   const [syncMsg, setSyncMsg] = useState("");
 
   useEffect(() => {
     fetch("/api/activity-logs")
       .then((r) => r.json())
       .then((d) => {
-        setLogs(d.logs || []);
-        if (d.stats) setStats(d.stats);
+        const list = d.logs || [];
+        setLogs(list);
+        setClientCache("activityLogs", list);
+        if (d.stats) {
+          setStats(d.stats);
+          setClientCache("dashboardStats", d.stats);
+        }
       })
       .catch(() => {});
   }, [pendingCount]);

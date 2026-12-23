@@ -36,6 +36,22 @@ export const loginSchema = z.object({
   password: z.string().min(4, "Password minimal 4 karakter").max(128),
 });
 
+export const registerSchema = z.object({
+  username: z
+    .string()
+    .min(3, "Username minimal 3 karakter")
+    .max(32)
+    .regex(/^[a-zA-Z0-9_.-]+$/, "Username hanya boleh huruf, angka, titik, atau underscore")
+    .transform(sanitizeText),
+  email: z.string().email("Format email tidak valid").max(160).transform((v) => v.trim().toLowerCase()),
+  displayName: z
+    .string()
+    .min(2, "Nama tampilan minimal 2 karakter")
+    .max(80)
+    .transform(sanitizeText),
+  password: z.string().min(6, "Password minimal 6 karakter").max(128),
+});
+
 export const journalPhotoSchema = z.object({
   id: z.string().min(1).max(80),
   url: z
@@ -73,3 +89,23 @@ export const createJournalSchema = z.object({
 });
 
 export const updateJournalSchema = createJournalSchema.partial();
+
+export const createWishlistSchema = z.object({
+  title: z
+    .string()
+    .min(2, "Nama tempat minimal 2 karakter")
+    .max(120)
+    .transform(sanitizeText),
+  category: z.enum(FOOD_CATEGORIES as [string, ...string[]]).default("Bakso & Mie"),
+  area: z.string().min(1).max(80).transform(sanitizeText).default("Jakarta"),
+  note: z.string().max(400).transform(sanitizeText).default(""),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  radiusMeters: z.number().min(100).max(5000).default(500),
+});
+
+export const updateWishlistSchema = z.object({
+  visited: z.boolean().optional(),
+  radiusMeters: z.number().min(100).max(5000).optional(),
+  note: z.string().max(400).transform(sanitizeText).optional(),
+});

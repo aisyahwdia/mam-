@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const journals = listJournals({ category, search });
+  const journals = await listJournals({ category, search });
 
   const points: GeoJSON.Feature<GeoJSON.Point, PointProps>[] = journals.map((record) => ({
     type: "Feature",

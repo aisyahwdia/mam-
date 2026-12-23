@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createJournal, getDemoUser, listJournals } from "@/lib/db";
+import { createJournal, listJournals } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { createJournalSchema } from "@/lib/validation";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get("search") || undefined;
   const category = searchParams.get("category") || undefined;
 
-  const journals = listJournals({ search, category });
+  const journals = await listJournals({ search, category });
   return NextResponse.json({ journals, count: journals.length });
 }
 
@@ -26,7 +26,13 @@ export async function POST(req: NextRequest) {
 
   try {
     const session = await getSession();
-    const actorId = session?.userId || getDemoUser().id;
+    if (!session) {
+      return NextResponse.json(
+        { error: "Silakan masuk atau buat akun terlebih dahulu." },
+        { status: 401 }
+      );
+    }
+    const actorId = session.userId;
 
     const body = await req.json();
     const parsed = createJournalSchema.safeParse(body);
@@ -37,7 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const record = createJournal({
+    const record = await createJournal({
       userId: actorId,
       title: parsed.data.title,
       category: parsed.data.category as FoodCategory,

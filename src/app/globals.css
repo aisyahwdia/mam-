@@ -15,6 +15,12 @@
     color: #111111;
     overflow-x: hidden;
   }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
 }
 
 /* Crisp monochrome comic sketchbook look for Leaflet map tiles */

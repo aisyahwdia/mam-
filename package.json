@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "bcryptjs": "^2.4.3",
     "dexie": "^4.0.10",
     "jose": "^5.9.6",
