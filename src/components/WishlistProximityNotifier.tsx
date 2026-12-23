@@ -74,9 +74,12 @@ export function WishlistProximityNotifier() {
     let watchId: number | null = null;
 
     fetch("/api/wishlist", { cache: "no-store" })
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (!r.ok) return null;
+        return r.json();
+      })
       .then((d) => {
-        if (!active) return;
+        if (!active || !d) return;
         itemsRef.current = d.wishlist || [];
         watchId = navigator.geolocation.watchPosition(
           (pos) => checkPosition(pos.coords.latitude, pos.coords.longitude),

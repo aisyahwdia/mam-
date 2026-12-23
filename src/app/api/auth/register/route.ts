@@ -3,10 +3,10 @@ import bcrypt from "bcryptjs";
 import { createUser, findUserByIdentifier } from "@/lib/db";
 import { createSessionToken, getSessionCookieConfig } from "@/lib/auth";
 import { registerSchema } from "@/lib/validation";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "local";
+  const ip = getClientIp(req);
   const rl = checkRateLimit(`register:${ip}`, 10, 60_000);
   if (!rl.ok) {
     return NextResponse.json(
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const passwordHash = bcrypt.hashSync(parsed.data.password, 10);
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
     const user = await createUser({
       username: parsed.data.username,
       email: parsed.data.email,
@@ -54,15 +54,9 @@ export async function POST(req: NextRequest) {
     res.cookies.set(getSessionCookieConfig(token));
     return res;
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : typeof err === "object" && err !== null && "message" in err
-        ? String((err as { message: unknown }).message)
-        : "Pendaftaran gagal diproses";
     console.error("REGISTER_ERROR:", err);
     return NextResponse.json(
-      { error: `Pendaftaran gagal: ${message}` },
+      { error: "Pendaftaran gagal diproses. Silakan coba lagi." },
       { status: 500 }
     );
   }

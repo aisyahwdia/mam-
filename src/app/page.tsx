@@ -30,6 +30,13 @@ export default function JournalFeedPage() {
       if (!hasCached) setLoading(true);
       try {
         const res = await fetch("/api/journals", { cache: "no-store" });
+        if (res.status === 401) {
+          if (active) {
+            setJournals([]);
+            setClientCache("journals", []);
+          }
+          return;
+        }
         if (!res.ok) throw new Error("network");
         const data = await res.json();
         if (active) {

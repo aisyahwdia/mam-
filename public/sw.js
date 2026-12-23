@@ -1,5 +1,12 @@
-const CACHE_NAME = "mam-diary-v1";
-const STATIC_ASSETS = ["/", "/map", "/wishlist", "/new", "/profile", "/login", "/logo.svg", "/manifest.json"];
+const CACHE_NAME = "mam-diary-v2";
+const STATIC_ASSETS = ["/logo.svg", "/manifest.json"];
+
+function isStaticAsset(pathname) {
+  return (
+    STATIC_ASSETS.includes(pathname) ||
+    pathname.startsWith("/_next/static/")
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -21,17 +28,21 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+  if (!isStaticAsset(url.pathname)) return;
 
   event.respondWith(
-    fetch(request)
-      .then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
+    caches.match(request).then(
+      (cached) =>
+        cached ||
+        fetch(request).then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return res;
+        })
+    )
   );
 });

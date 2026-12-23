@@ -44,3 +44,40 @@ CREATE TABLE activity_logs (
 );
 
 CREATE INDEX idx_activity_logs_actor_created ON activity_logs(actor_id, created_at DESC);
+
+CREATE TABLE wishlist_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(180) NOT NULL,
+  category VARCHAR(60) NOT NULL DEFAULT 'Bakso & Mie',
+  area VARCHAR(80) NOT NULL DEFAULT 'Jakarta',
+  note VARCHAR(400) NOT NULL DEFAULT '',
+  latitude DOUBLE PRECISION NOT NULL,
+  longitude DOUBLE PRECISION NOT NULL,
+  radius_meters INTEGER NOT NULL DEFAULT 500 CHECK (radius_meters >= 100 AND radius_meters <= 5000),
+  visited BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_wishlist_user_visited ON wishlist_items(user_id, visited, created_at DESC);
+
+-- Defense-in-depth: enable Row Level Security on all tables.
+-- Backend uses SUPABASE_SERVICE_ROLE_KEY which bypasses RLS while enforcing
+-- strict per-user authorization in application code.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE activity_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wishlist_items ENABLE ROW LEVEL SECURITY;
+
+-- Optional explicit policies for direct PostgREST access via authenticated role:
+CREATE POLICY users_select_self ON users
+  FOR SELECT USING (auth.uid() = id);
+
+CREATE POLICY records_manage_own ON records
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY activity_logs_select_own ON activity_logs
+  FOR SELECT USING (auth.uid() = actor_id);
+
+CREATE POLICY wishlist_manage_own ON wishlist_items
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);

@@ -8,3 +8,7 @@ export function getClientCache<T>(key: string): T | null {
 export function setClientCache<T>(key: string, value: T): void {
   memoryCache.set(key, value);
 }
+
+export function clearClientCache(): void {
+  memoryCache.clear();
+}

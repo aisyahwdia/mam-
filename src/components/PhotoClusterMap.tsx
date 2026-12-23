@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
+import { getFoodArtDataUrl } from "@/lib/food-art";
+import { isSafeImageUrl } from "@/lib/validation";
 import type { MapClusterFeature } from "@/lib/types";
 
 interface PhotoClusterMapProps {
@@ -110,26 +112,44 @@ export default function PhotoClusterMap({
     for (const feat of features) {
       const isSelected = feat.id === selectedId;
       const showStack = feat.count > 1;
-      const safeSrc = feat.previewPhoto || "/logo.svg";
-      const safeTitle = feat.title.replace(/"/g, "&quot;");
+      const rawSrc = feat.previewPhoto || "";
+      const safeSrc = isSafeImageUrl(rawSrc)
+        ? rawSrc
+        : feat.previewArtKey
+        ? getFoodArtDataUrl(feat.previewArtKey)
+        : "/logo.svg";
 
-      const html = `
-        <div class="mam-pin-wrap" aria-label="${safeTitle}">
-          ${showStack ? '<div class="mam-pin-back"></div>' : ""}
-          <div class="mam-pin-card ${isSelected ? "is-selected" : ""}">
-            <img src="${safeSrc}" alt="${safeTitle}" />
-          </div>
-          ${
-            showStack
-              ? `<div class="mam-pin-badge ${isSelected ? "is-selected" : ""}">${feat.count}</div>`
-              : ""
-          }
-          <div class="mam-pin-dot ${isSelected ? "is-selected" : ""}"></div>
-        </div>
-      `;
+      const wrap = document.createElement("div");
+      wrap.className = "mam-pin-wrap";
+      wrap.setAttribute("aria-label", feat.title);
+
+      if (showStack) {
+        const back = document.createElement("div");
+        back.className = "mam-pin-back";
+        wrap.appendChild(back);
+      }
+
+      const card = document.createElement("div");
+      card.className = `mam-pin-card${isSelected ? " is-selected" : ""}`;
+      const img = document.createElement("img");
+      img.setAttribute("src", safeSrc);
+      img.setAttribute("alt", feat.title);
+      card.appendChild(img);
+      wrap.appendChild(card);
+
+      if (showStack) {
+        const badge = document.createElement("div");
+        badge.className = `mam-pin-badge${isSelected ? " is-selected" : ""}`;
+        badge.textContent = String(feat.count);
+        wrap.appendChild(badge);
+      }
+
+      const dot = document.createElement("div");
+      dot.className = `mam-pin-dot${isSelected ? " is-selected" : ""}`;
+      wrap.appendChild(dot);
 
       const icon = L.divIcon({
-        html,
+        html: wrap,
         className: "mam-pin-icon",
         iconSize: [78, 82],
         iconAnchor: [39, 78],

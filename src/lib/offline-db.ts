@@ -128,3 +128,34 @@ export async function syncPendingJournals(): Promise<{ synced: number; remaining
 
   return { synced, remaining: await getPendingSyncCount() };
 }
+
+export async function clearOfflineUserData(): Promise<void> {
+  clearFormDraft();
+  if (typeof window !== "undefined") {
+    try {
+      sessionStorage.removeItem("mam_wishlist_notified_ids_v1");
+    } catch {
+      // noop
+    }
+    if ("caches" in window) {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter((k) => k.startsWith("mam-diary-"))
+            .map((k) => caches.delete(k))
+        );
+      } catch {
+        // noop
+      }
+    }
+  }
+  if (offlineDb) {
+    try {
+      await offlineDb.cachedJournals.clear();
+      await offlineDb.syncQueue.clear();
+    } catch {
+      // noop
+    }
+  }
+}

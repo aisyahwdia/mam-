@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteWishlistItem, updateWishlistItem } from "@/lib/db";
+import { deleteWishlistItem, ForbiddenError, updateWishlistItem } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { updateWishlistSchema } from "@/lib/validation";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: NextRequest, context: RouteContext) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`wishlist:patch:${ip}`, 40, 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Batas pengiriman tercapai. Coba lagi dalam ${rl.retryAfterSec} detik.` },
+      { status: 429 }
+    );
+  }
+
   const { id } = await context.params;
   try {
     const session = await getSession();
@@ -16,6 +26,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
     const actorId = session.userId;
+    const isAdmin = session.role === "admin";
     const body = await req.json();
     const parsed = updateWishlistSchema.safeParse(body);
     if (!parsed.success) {
@@ -25,17 +36,29 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const updated = await updateWishlistItem(id, actorId, parsed.data);
+    const updated = await updateWishlistItem(id, actorId, parsed.data, isAdmin);
     if (!updated) {
       return NextResponse.json({ error: "Wishlist tidak ditemukan" }, { status: 404 });
     }
     return NextResponse.json({ item: updated });
-  } catch {
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return NextResponse.json({ error: err.message }, { status: 403 });
+    }
     return NextResponse.json({ error: "Gagal memperbarui wishlist" }, { status: 400 });
   }
 }
 
-export async function DELETE(_req: NextRequest, context: RouteContext) {
+export async function DELETE(req: NextRequest, context: RouteContext) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`wishlist:delete:${ip}`, 30, 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: `Batas pengiriman tercapai. Coba lagi dalam ${rl.retryAfterSec} detik.` },
+      { status: 429 }
+    );
+  }
+
   const { id } = await context.params;
   const session = await getSession();
   if (!session) {
@@ -45,9 +68,17 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
     );
   }
   const actorId = session.userId;
-  const ok = await deleteWishlistItem(id, actorId);
-  if (!ok) {
-    return NextResponse.json({ error: "Wishlist tidak ditemukan" }, { status: 404 });
+  const isAdmin = session.role === "admin";
+  try {
+    const ok = await deleteWishlistItem(id, actorId, isAdmin);
+    if (!ok) {
+      return NextResponse.json({ error: "Wishlist tidak ditemukan" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return NextResponse.json({ error: err.message }, { status: 403 });
+    }
+    return NextResponse.json({ error: "Gagal menghapus wishlist" }, { status: 400 });
   }
-  return NextResponse.json({ ok: true });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Supercluster from "supercluster";
 import { listJournals } from "@/lib/db";
+import { getSession } from "@/lib/auth";
 import type { JournalRecord, MapClusterFeature } from "@/lib/types";
 
 type PointProps = {
@@ -11,6 +12,21 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const zoomParam = Number(searchParams.get("zoom") ?? "12");
   const zoom = Number.isFinite(zoomParam) ? Math.max(2, Math.min(20, Math.round(zoomParam))) : 12;
+
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json(
+      {
+        error: "Silakan masuk terlebih dahulu.",
+        features: [],
+        zoom,
+        totalPlaces: 0,
+        totalPhotos: 0,
+      },
+      { status: 401 }
+    );
+  }
+
   const category = searchParams.get("category") || undefined;
   const search = searchParams.get("search") || undefined;
 
@@ -23,7 +39,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const journals = await listJournals({ category, search });
+  const journals = await listJournals({
+    userId: session.role === "admin" ? undefined : session.userId,
+    category,
+    search,
+    limit: 500,
+  });
 
   const points: GeoJSON.Feature<GeoJSON.Point, PointProps>[] = journals.map((record) => ({
     type: "Feature",

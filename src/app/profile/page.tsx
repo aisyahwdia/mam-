@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { LogOut, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useOfflineStatus } from "@/components/OfflineProvider";
-import { getClientCache, setClientCache } from "@/lib/client-cache";
+import { clearClientCache, getClientCache, setClientCache } from "@/lib/client-cache";
+import { clearOfflineUserData } from "@/lib/offline-db";
 import type { ActivityLog } from "@/lib/types";
 
 interface StatsData {
@@ -40,8 +41,14 @@ export default function ProfileDashboardPage() {
 
   useEffect(() => {
     fetch("/api/activity-logs")
-      .then((r) => r.json())
-      .then((d) => {
+      .then(async (r) => {
+        if (r.status === 401) {
+          setLogs([]);
+          setStats(DEFAULT_STATS);
+          return;
+        }
+        if (!r.ok) return;
+        const d = await r.json();
         const list = d.logs || [];
         setLogs(list);
         setClientCache("activityLogs", list);
@@ -66,6 +73,8 @@ export default function ProfileDashboardPage() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearClientCache();
+    await clearOfflineUserData();
     router.push("/login");
   }
 

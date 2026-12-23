@@ -3,9 +3,21 @@ import { cookies } from "next/headers";
 import type { UserRole } from "./types";
 
 const COOKIE_NAME = "mam_session";
-const SECRET = new TextEncoder().encode(
-  process.env.AUTH_SECRET || "mam-local-dev-secret-change-in-production-32chars"
-);
+
+function getJwtSecret(): Uint8Array {
+  const configured = process.env.AUTH_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < 32) {
+      throw new Error(
+        "AUTH_SECRET wajib disetel (minimal 32 karakter) pada environment production."
+      );
+    }
+    return new TextEncoder().encode(configured);
+  }
+  return new TextEncoder().encode(
+    configured || "mam-local-dev-secret-change-in-production-32chars"
+  );
+}
 
 export interface SessionPayload {
   userId: string;
@@ -19,12 +31,12 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(SECRET);
+    .sign(getJwtSecret());
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, SECRET);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     return {
       userId: String(payload.userId),
       username: String(payload.username),

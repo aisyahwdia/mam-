@@ -25,6 +25,22 @@ interface DatabaseState {
   wishlist?: WishlistItem[];
 }
 
+export class ForbiddenError extends Error {
+  constructor(message = "Akses ditolak") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
+export const EMPTY_DASHBOARD_STATS = {
+  totalPlaces: 0,
+  totalCities: 0,
+  totalPhotos: 0,
+  avgRating: 0,
+  level: 1,
+  monthlyGoal: 20,
+};
+
 const DATA_DIR = path.join(process.cwd(), ".data");
 const DB_FILE = path.join(DATA_DIR, "mam-db.json");
 
@@ -131,10 +147,17 @@ function readDb(): DatabaseState {
 
 function writeDb(state: DatabaseState): void {
   memoryDbFallback = state;
+  const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2), "utf8");
+    fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), "utf8");
+    fs.renameSync(tmpFile, DB_FILE);
   } catch {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+      // ignore cleanup error
+    }
     // Read-only serverless filesystem fallback uses in-memory state
   }
 }
@@ -143,14 +166,25 @@ export async function findUserByIdentifier(identifier: string): Promise<StoredUs
   const q = identifier.trim().toLowerCase();
   const sb = getSupabaseAdmin();
   if (sb) {
-    const safeQ = q.replace(/[,()]/g, "");
-    const { data, error } = await sb
+    const byEmail = await sb
       .from("users")
       .select("id, username, email, display_name, password_hash, role, created_at")
-      .or(`email.eq.${safeQ},username.eq.${safeQ}`)
+      .eq("email", q)
       .limit(1)
       .maybeSingle();
-    if (error || !data) return undefined;
+
+    let data = !byEmail.error ? byEmail.data : null;
+    if (!data) {
+      const byUsername = await sb
+        .from("users")
+        .select("id, username, email, display_name, password_hash, role, created_at")
+        .eq("username", q)
+        .limit(1)
+        .maybeSingle();
+      if (!byUsername.error) data = byUsername.data;
+    }
+
+    if (!data) return undefined;
     return {
       id: String(data.id),
       username: String(data.username),
@@ -256,7 +290,14 @@ export async function listJournals(opts?: {
   userId?: string;
   search?: string;
   category?: string;
+  limit?: number;
+  offset?: number;
 }): Promise<JournalRecord[]> {
+  const rawLimit = opts?.limit ?? 100;
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, Math.floor(rawLimit))) : 100;
+  const rawOffset = opts?.offset ?? 0;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+
   const sb = getSupabaseAdmin();
   let items: JournalRecord[];
 
@@ -270,6 +311,10 @@ export async function listJournals(opts?: {
     if (opts?.userId) query = query.eq("user_id", opts.userId);
     if (opts?.category && opts.category !== "Semua") {
       query = query.eq("category", opts.category);
+    }
+
+    if (!opts?.search) {
+      query = query.range(offset, offset + limit - 1);
     }
 
     const { data, error } = await query;
@@ -296,9 +341,10 @@ export async function listJournals(opts?: {
         r.payload.area.toLowerCase().includes(q) ||
         r.payload.note.toLowerCase().includes(q)
     );
+    return items.slice(offset, offset + limit);
   }
 
-  return items;
+  return sb ? items : items.slice(offset, offset + limit);
 }
 
 export async function getJournalById(id: string): Promise<JournalRecord | null> {
@@ -427,10 +473,14 @@ export async function updateJournal(
     note: string;
     stats: { taste: number; ambience: number; value: number };
     photos: { id: string; url: string; caption?: string }[];
-  }>
+  }>,
+  isAdmin = false
 ): Promise<JournalRecord | null> {
   const existing = await getJournalById(id);
   if (!existing) return null;
+  if (!isAdmin && existing.userId !== userId) {
+    throw new ForbiddenError("Anda tidak memiliki akses untuk mengubah ulasan ini.");
+  }
 
   const nextPayload: JournalPayload = {
     ...existing.payload,
@@ -445,7 +495,7 @@ export async function updateJournal(
 
   const sb = getSupabaseAdmin();
   if (sb) {
-    const { data, error } = await sb
+    let query = sb
       .from("records")
       .update({
         title: patch.title ?? existing.title,
@@ -458,9 +508,13 @@ export async function updateJournal(
         payload_json: nextPayload,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id)
-      .select("*")
-      .single();
+      .eq("id", id);
+
+    if (!isAdmin) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { data, error } = await query.select("*").single();
     if (error || !data) return null;
 
     await sb.from("activity_logs").insert({
@@ -502,19 +556,32 @@ export async function updateJournal(
   return updated;
 }
 
-export async function deleteJournal(id: string, userId: string): Promise<boolean> {
+export async function deleteJournal(
+  id: string,
+  userId: string,
+  isAdmin = false
+): Promise<boolean> {
   const existing = await getJournalById(id);
   if (!existing) return false;
+  if (!isAdmin && existing.userId !== userId) {
+    throw new ForbiddenError("Anda tidak memiliki akses untuk menghapus ulasan ini.");
+  }
 
   const sb = getSupabaseAdmin();
   if (sb) {
-    const { error } = await sb
+    let query = sb
       .from("records")
       .update({
         deleted_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
+
+    if (!isAdmin) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { error } = await query;
     if (error) return false;
 
     await sb.from("activity_logs").insert({
@@ -541,14 +608,24 @@ export async function deleteJournal(id: string, userId: string): Promise<boolean
   return true;
 }
 
-export async function listActivityLogs(limit = 15): Promise<ActivityLog[]> {
+export async function listActivityLogs(
+  limit = 15,
+  actorId?: string
+): Promise<ActivityLog[]> {
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 15;
   const sb = getSupabaseAdmin();
   if (sb) {
-    const { data, error } = await sb
+    let query = sb
       .from("activity_logs")
       .select("id, record_id, actor_id, action_name, created_at")
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .limit(safeLimit);
+
+    if (actorId) {
+      query = query.eq("actor_id", actorId);
+    }
+
+    const { data, error } = await query;
     if (error || !data) return [];
     return data.map((row) => ({
       id: String(row.id),
@@ -560,11 +637,14 @@ export async function listActivityLogs(limit = 15): Promise<ActivityLog[]> {
   }
 
   const db = readDb();
-  return db.activityLogs.slice(0, limit);
+  const filtered = actorId
+    ? db.activityLogs.filter((l) => l.actorId === actorId)
+    : db.activityLogs;
+  return filtered.slice(0, safeLimit);
 }
 
-export async function getDashboardStats() {
-  const items = await listJournals();
+export async function getDashboardStats(userId?: string) {
+  const items = await listJournals({ userId, limit: 500 });
   const cities = new Set(items.map((i) => i.payload.city || i.payload.area));
   const photoCount = items.reduce((acc, i) => acc + (i.payload.photos?.length || 1), 0);
   const avgRating =
@@ -581,14 +661,20 @@ export async function getDashboardStats() {
   };
 }
 
-export async function listWishlist(): Promise<WishlistItem[]> {
+export async function listWishlist(userId?: string): Promise<WishlistItem[]> {
   const sb = getSupabaseAdmin();
   if (sb) {
-    const { data, error } = await sb
+    let query = sb
       .from("wishlist_items")
       .select("*")
       .order("visited", { ascending: true })
       .order("created_at", { ascending: false });
+
+    if (userId) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { data, error } = await query;
     if (error || !data) return [];
     return data.map((row) => mapSupabaseWishlist(row as Record<string, unknown>));
   }
@@ -598,7 +684,8 @@ export async function listWishlist(): Promise<WishlistItem[]> {
     db.wishlist = defaultWishlistSeed();
     writeDb(db);
   }
-  return [...db.wishlist].sort(
+  const items = userId ? db.wishlist.filter((w) => w.userId === userId) : [...db.wishlist];
+  return items.sort(
     (a, b) => Number(a.visited) - Number(b.visited) || b.createdAt.localeCompare(a.createdAt)
   );
 }
@@ -673,21 +760,32 @@ export async function createWishlistItem(input: {
 export async function updateWishlistItem(
   id: string,
   userId: string,
-  patch: { visited?: boolean; radiusMeters?: number; note?: string }
+  patch: { visited?: boolean; radiusMeters?: number; note?: string },
+  isAdmin = false
 ): Promise<WishlistItem | null> {
   const sb = getSupabaseAdmin();
   if (sb) {
+    const { data: existing } = await sb
+      .from("wishlist_items")
+      .select("id, user_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (!existing) return null;
+    if (!isAdmin && String(existing.user_id) !== userId) {
+      throw new ForbiddenError("Anda tidak memiliki akses untuk mengubah wishlist ini.");
+    }
+
     const updatePayload: Record<string, unknown> = {};
     if (patch.visited !== undefined) updatePayload.visited = patch.visited;
     if (patch.radiusMeters !== undefined) updatePayload.radius_meters = patch.radiusMeters;
     if (patch.note !== undefined) updatePayload.note = patch.note;
 
-    const { data, error } = await sb
-      .from("wishlist_items")
-      .update(updatePayload)
-      .eq("id", id)
-      .select("*")
-      .maybeSingle();
+    let query = sb.from("wishlist_items").update(updatePayload).eq("id", id);
+    if (!isAdmin) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { data, error } = await query.select("*").maybeSingle();
     if (error || !data) return null;
 
     if (patch.visited !== undefined) {
@@ -706,6 +804,9 @@ export async function updateWishlistItem(
   if (!db.wishlist) db.wishlist = defaultWishlistSeed();
   const idx = db.wishlist.findIndex((w) => w.id === id);
   if (idx === -1) return null;
+  if (!isAdmin && db.wishlist[idx].userId !== userId) {
+    throw new ForbiddenError("Anda tidak memiliki akses untuk mengubah wishlist ini.");
+  }
 
   const updated: WishlistItem = {
     ...db.wishlist[idx],
@@ -730,17 +831,29 @@ export async function updateWishlistItem(
   return updated;
 }
 
-export async function deleteWishlistItem(id: string, userId: string): Promise<boolean> {
+export async function deleteWishlistItem(
+  id: string,
+  userId: string,
+  isAdmin = false
+): Promise<boolean> {
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data: existing } = await sb
       .from("wishlist_items")
-      .select("title")
+      .select("title, user_id")
       .eq("id", id)
       .maybeSingle();
     if (!existing) return false;
+    if (!isAdmin && String(existing.user_id) !== userId) {
+      throw new ForbiddenError("Anda tidak memiliki akses untuk menghapus wishlist ini.");
+    }
 
-    const { error } = await sb.from("wishlist_items").delete().eq("id", id);
+    let query = sb.from("wishlist_items").delete().eq("id", id);
+    if (!isAdmin) {
+      query = query.eq("user_id", userId);
+    }
+
+    const { error } = await query;
     if (error) return false;
 
     await sb.from("activity_logs").insert({
@@ -755,6 +868,9 @@ export async function deleteWishlistItem(id: string, userId: string): Promise<bo
   if (!db.wishlist) return false;
   const idx = db.wishlist.findIndex((w) => w.id === id);
   if (idx === -1) return false;
+  if (!isAdmin && db.wishlist[idx].userId !== userId) {
+    throw new ForbiddenError("Anda tidak memiliki akses untuk menghapus wishlist ini.");
+  }
   const [removed] = db.wishlist.splice(idx, 1);
   db.activityLogs.unshift({
     id: crypto.randomUUID(),

@@ -3,10 +3,10 @@ import bcrypt from "bcryptjs";
 import { findUserByIdentifier } from "@/lib/db";
 import { createSessionToken, getSessionCookieConfig } from "@/lib/auth";
 import { loginSchema } from "@/lib/validation";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || "local";
+  const ip = getClientIp(req);
   const rl = checkRateLimit(`login:${ip}`, 15, 60_000);
   if (!rl.ok) {
     return NextResponse.json(
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await findUserByIdentifier(parsed.data.identifier);
-    if (!user || !bcrypt.compareSync(parsed.data.password, user.passwordHash)) {
+    if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
       return NextResponse.json(
         { error: "Username/email atau password salah." },
         { status: 401 }

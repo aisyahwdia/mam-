@@ -17,8 +17,13 @@ export function sanitizeText(input: string): string {
 
 export function isSafeImageUrl(url: string): boolean {
   if (!url) return false;
-  if (url.startsWith("data:image/")) return true;
-  if (url.startsWith("/")) return true;
+  if (/[\s<>"'`\x00-\x1F\x7F]/.test(url)) return false;
+  if (url.startsWith("data:")) {
+    return /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url);
+  }
+  if (url.startsWith("/")) {
+    return !url.startsWith("//");
+  }
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -56,7 +61,7 @@ export const journalPhotoSchema = z.object({
   id: z.string().min(1).max(80),
   url: z
     .string()
-    .max(2_500_000, "Ukuran foto terlalu besar")
+    .max(1_500_000, "Ukuran foto terlalu besar")
     .refine(isSafeImageUrl, "URL foto tidak valid"),
   caption: z.string().max(160).optional().transform((v) => (v ? sanitizeText(v) : undefined)),
 });

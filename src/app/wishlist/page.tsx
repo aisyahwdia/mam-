@@ -54,6 +54,12 @@ export default function WishlistPage() {
     if (getClientCache<WishlistItem[]>("wishlist") === null) setLoading(true);
     try {
       const res = await fetch("/api/wishlist", { cache: "no-store" });
+      if (res.status === 401) {
+        setItems([]);
+        setClientCache("wishlist", []);
+        return;
+      }
+      if (!res.ok) return;
       const data = await res.json();
       const list = data.wishlist || [];
       setItems(list);
