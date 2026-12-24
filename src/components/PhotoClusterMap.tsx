@@ -11,6 +11,8 @@ interface PhotoClusterMapProps {
   selectedId: string | null;
   onSelect: (feature: MapClusterFeature) => void;
   onViewportChange: (bbox: string, zoom: number) => void;
+  userLocation?: { lat: number; lng: number } | null;
+  onUserLocationUpdate?: (loc: { lat: number; lng: number }) => void;
   initialCenter?: [number, number];
   initialZoom?: number;
   zoomControlRef?: React.MutableRefObject<{
@@ -25,6 +27,8 @@ export default function PhotoClusterMap({
   selectedId,
   onSelect,
   onViewportChange,
+  userLocation = null,
+  onUserLocationUpdate,
   initialCenter = [-6.252, 106.807],
   initialZoom = 13,
   zoomControlRef,
@@ -32,6 +36,8 @@ export default function PhotoClusterMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const userLayerRef = useRef<L.LayerGroup | null>(null);
+  const hasAutoCenteredRef = useRef(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -51,8 +57,10 @@ export default function PhotoClusterMap({
     }).addTo(map);
 
     const layer = L.layerGroup().addTo(map);
+    const userLayer = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerRef.current = layer;
+    userLayerRef.current = userLayer;
 
     let disposed = false;
 
@@ -77,7 +85,11 @@ export default function PhotoClusterMap({
         locate: () => {
           if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
-              (pos) => map.flyTo([pos.coords.latitude, pos.coords.longitude], 15),
+              (pos) => {
+                const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                onUserLocationUpdate?.(loc);
+                map.flyTo([loc.lat, loc.lng], 15, { duration: 0.5 });
+              },
               () => map.flyTo(initialCenter, 13)
             );
           } else {
@@ -98,6 +110,7 @@ export default function PhotoClusterMap({
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      userLayerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -170,6 +183,55 @@ export default function PhotoClusterMap({
       marker.addTo(layer);
     }
   }, [features, selectedId, onSelect]);
+
+  // Render live user location dot + dashed line to selected place
+  useEffect(() => {
+    const map = mapRef.current;
+    const userLayer = userLayerRef.current;
+    if (!map || !userLayer) return;
+
+    userLayer.clearLayers();
+    if (!userLocation) return;
+
+    if (!hasAutoCenteredRef.current) {
+      hasAutoCenteredRef.current = true;
+      map.setView([userLocation.lat, userLocation.lng], map.getZoom());
+    }
+
+    const selectedFeat = features.find((f) => f.id === selectedId);
+    if (selectedFeat) {
+      L.polyline(
+        [
+          [userLocation.lat, userLocation.lng],
+          [selectedFeat.latitude, selectedFeat.longitude],
+        ],
+        {
+          color: "#111111",
+          weight: 2,
+          dashArray: "6 6",
+          opacity: 0.65,
+        }
+      ).addTo(userLayer);
+    }
+
+    const userIcon = L.divIcon({
+      className: "mam-pin-icon",
+      html: `<div class="mam-user-dot-wrap" aria-label="Lokasimu saat ini"><div class="mam-user-dot-pulse"></div><div class="mam-user-dot-core"></div></div>`,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+
+    L.marker([userLocation.lat, userLocation.lng], {
+      icon: userIcon,
+      zIndexOffset: 500,
+    })
+      .bindTooltip("Lokasimu saat ini", {
+        direction: "top",
+        offset: [0, -14],
+        opacity: 0.95,
+      })
+      .addTo(userLayer);
+  }, [userLocation, features, selectedId]);
 
   return (
     <div className="mam-comic-map w-full h-full">

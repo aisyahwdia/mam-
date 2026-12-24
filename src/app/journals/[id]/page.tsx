@@ -22,7 +22,7 @@ export default function JournalDetailPage() {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [username, setUsername] = useState("PENJELAJAHMIE");
+  const [username, setUsername] = useState("USER");
 
   useEffect(() => {
     fetch(`/api/journals/${params.id}`)

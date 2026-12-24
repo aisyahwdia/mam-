@@ -30,7 +30,7 @@ const DEFAULT_STATS: StatsData = {
 
 export default function ProfileDashboardPage() {
   const router = useRouter();
-  const { isOnline, pendingCount, isSyncing, syncNow } = useOfflineStatus();
+  const { isOnline, pendingCount, isSyncing, currentUser, syncNow, refreshUser } = useOfflineStatus();
   const [logs, setLogs] = useState<ActivityLog[]>(
     () => getClientCache<ActivityLog[]>("activityLogs") ?? []
   );
@@ -38,8 +38,10 @@ export default function ProfileDashboardPage() {
     () => getClientCache<StatsData>("dashboardStats") ?? DEFAULT_STATS
   );
   const [syncMsg, setSyncMsg] = useState("");
+  const displayName = currentUser?.displayName || currentUser?.username || "User";
 
   useEffect(() => {
+    refreshUser();
     fetch("/api/activity-logs")
       .then(async (r) => {
         if (r.status === 401) {
@@ -75,6 +77,7 @@ export default function ProfileDashboardPage() {
     await fetch("/api/auth/logout", { method: "POST" });
     clearClientCache();
     await clearOfflineUserData();
+    await refreshUser();
     router.push("/login");
   }
 
@@ -119,13 +122,18 @@ export default function ProfileDashboardPage() {
         <section className="rounded-[24px] bg-paper-white border-[2px] border-ink-black shadow-ink-md p-6 flex flex-col items-center gap-3 text-center">
           <img
             src="/logo.svg"
-            alt="Penjelajah Mie"
+            alt={displayName}
             className="w-24 h-24 rounded-full border-[2px] border-ink-black bg-paper-canvas"
           />
           <div>
             <h2 className="font-display font-bold text-[26px] leading-tight">
-              Penjelajah Mie
+              {displayName}
             </h2>
+            {currentUser?.username && (
+              <p className="font-body font-bold text-[11px] text-ink-muted">
+                @{currentUser.username}
+              </p>
+            )}
             <p className="font-body font-bold text-xs text-ink-soft mt-0.5">
               lv. {stats.level} ({stats.totalPlaces} / {stats.monthlyGoal} ulasan kuliner · ★ {stats.avgRating})
             </p>

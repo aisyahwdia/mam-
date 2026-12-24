@@ -42,7 +42,7 @@ export default function WishlistPage() {
   const [testAlert, setTestAlert] = useState<{ item: WishlistItem; dist: number } | null>(null);
 
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<FoodCategory>("Bakso & Mie");
+  const [category, setCategory] = useState<FoodCategory>("Makanan");
   const [area, setArea] = useState("Kemang");
   const [note, setNote] = useState("");
   const [radiusMeters, setRadiusMeters] = useState(500);

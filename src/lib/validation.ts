@@ -101,7 +101,7 @@ export const createWishlistSchema = z.object({
     .min(2, "Nama tempat minimal 2 karakter")
     .max(120)
     .transform(sanitizeText),
-  category: z.enum(FOOD_CATEGORIES as [string, ...string[]]).default("Bakso & Mie"),
+  category: z.enum(FOOD_CATEGORIES as [string, ...string[]]).default("Makanan"),
   area: z.string().min(1).max(80).transform(sanitizeText).default("Jakarta"),
   note: z.string().max(400).transform(sanitizeText).default(""),
   latitude: z.number().min(-90).max(90),

@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SparkleButton } from "@/components/SparkleButton";
+import { useOfflineStatus } from "@/components/OfflineProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { refreshUser } = useOfflineStatus();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
@@ -36,6 +38,7 @@ export default function LoginPage() {
         setError(data.error || (mode === "login" ? "Gagal masuk" : "Gagal mendaftar"));
         return;
       }
+      await refreshUser();
       router.push("/");
       router.refresh();
     } catch {
@@ -48,11 +51,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-paper-white flex items-center justify-center p-5">
       <div className="w-full max-w-[380px] flex flex-col items-center gap-5">
-        {/* Top badges */}
-        <div className="w-full flex items-center justify-between">
-          <span className="rounded-full bg-doodle-yellow border-[1.5px] border-ink-black px-3 py-1 font-body font-extrabold text-[10px]">
-            PWA · Offline Ready
-          </span>
+        {/* Top badge */}
+        <div className="w-full flex items-center justify-end">
           <span className="font-doodle font-bold text-base text-ink-soft">
             vol. 01
           </span>

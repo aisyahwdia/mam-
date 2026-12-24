@@ -247,7 +247,7 @@ export function BeRealShareModal({
   open,
   onClose,
   record,
-  username = "PENJELAJAHMIE",
+  username = "USER",
 }: BeRealShareModalProps) {
   const [swapped, setSwapped] = useState(false); // false = food main + map PiP; true = map main + food PiP
   const [bwMode, setBwMode] = useState(false); // toggle B&W / Asli

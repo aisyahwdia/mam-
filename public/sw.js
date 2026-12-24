@@ -1,4 +1,4 @@
-const CACHE_NAME = "mam-diary-v2";
+const CACHE_NAME = "mam-diary-v3";
 const STATIC_ASSETS = ["/logo.svg", "/manifest.json"];
 
 function isStaticAsset(pathname) {

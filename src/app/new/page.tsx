@@ -45,7 +45,7 @@ interface FormState {
 
 const DEFAULT_FORM: FormState = {
   title: "",
-  category: "Bakso & Mie",
+  category: "Makanan",
   rating: 4.5,
   taste: 4.5,
   ambience: 4.2,
@@ -105,7 +105,11 @@ export default function NewJournalPage() {
   useEffect(() => {
     const saved = loadFormDraft<Partial<FormState>>();
     if (saved) {
-      setForm((prev) => ({ ...prev, ...saved }));
+      const validCategory =
+        saved.category && FOOD_CATEGORIES.includes(saved.category)
+          ? saved.category
+          : "Makanan";
+      setForm((prev) => ({ ...prev, ...saved, category: validCategory }));
       setDraftStatus("Draft dipulihkan ✓");
     }
     setHydrated(true);

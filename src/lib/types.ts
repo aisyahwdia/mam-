@@ -1,20 +1,9 @@
 export type UserRole = "admin" | "user";
 export type RecordStatus = "draft" | "published" | "archived";
 
-export type FoodCategory =
-  | "Bakso & Mie"
-  | "Kopi"
-  | "Dessert"
-  | "Lokal"
-  | "Street Food";
+export type FoodCategory = "Makanan" | "Minuman";
 
-export const FOOD_CATEGORIES: FoodCategory[] = [
-  "Bakso & Mie",
-  "Kopi",
-  "Dessert",
-  "Lokal",
-  "Street Food",
-];
+export const FOOD_CATEGORIES: FoodCategory[] = ["Makanan", "Minuman"];
 
 export type FoodArtKey =
   | "ramen"

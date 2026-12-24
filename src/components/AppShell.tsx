@@ -19,13 +19,14 @@ interface AppShellProps {
 
 export function AppShell({ children, fullBleed = false, stats }: AppShellProps) {
   const pathname = usePathname();
-  const { isOnline, pendingCount, isSyncing, syncNow } = useOfflineStatus();
+  const { isOnline, pendingCount, isSyncing, currentUser, syncNow } = useOfflineStatus();
 
-  const totalPlaces = stats?.totalPlaces ?? 8;
-  const totalPhotos = stats?.totalPhotos ?? 11;
+  const totalPlaces = stats?.totalPlaces ?? 0;
+  const totalPhotos = stats?.totalPhotos ?? 0;
   const level = stats?.level ?? Math.max(1, Math.floor(totalPlaces / 2) + 1);
   const goal = stats?.monthlyGoal ?? 20;
   const progressPct = Math.min(100, Math.round((totalPlaces / goal) * 100));
+  const displayName = currentUser?.displayName || currentUser?.username || "User";
 
   const navItems = [
     { href: "/", label: "Jurnal Makan", icon: BookOpen, active: pathname === "/" || pathname.startsWith("/journals") },
@@ -83,11 +84,11 @@ export function AppShell({ children, fullBleed = false, stats }: AppShellProps) 
             href="/profile"
             className="block rounded-2xl bg-paper-canvas border-[1.6px] border-ink-black p-3.5 hover:shadow-ink-sm transition-shadow"
           >
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-display font-semibold text-[13px]">
-                Penjelajah Mie
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="font-display font-semibold text-[13px] truncate">
+                {displayName}
               </span>
-              <span className="font-display font-bold text-[11px] text-ink-soft">
+              <span className="font-display font-bold text-[11px] text-ink-soft shrink-0">
                 lv. {level}
               </span>
             </div>

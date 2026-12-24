@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Search, Plus, Minus, Crosshair, SlidersHorizontal, ArrowRight, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StarRating } from "@/components/StarRating";
+import { formatDistance, haversineMeters } from "@/lib/geo";
 import { FOOD_CATEGORIES, type JournalRecord, type MapClusterFeature } from "@/lib/types";
 
 const PhotoClusterMap = dynamic(() => import("@/components/PhotoClusterMap"), {
@@ -25,6 +26,7 @@ export default function MapAlbumPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Semua");
   const [showFilters, setShowFilters] = useState(false);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   const bboxRef = useRef<string>("-180,-85,180,85");
   const zoomRef = useRef<number>(13);
@@ -39,6 +41,17 @@ export default function MapAlbumPage() {
       .then((r) => r.json())
       .then((d) => setAllJournals(d.journals || []))
       .catch(() => {});
+
+    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+      const watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 30_000, timeout: 15_000 }
+      );
+      return () => navigator.geolocation.clearWatch(watchId);
+    }
   }, []);
 
   const fetchClusters = useCallback(
@@ -85,6 +98,17 @@ export default function MapAlbumPage() {
     ? allJournals.filter((j) => selected.recordIds.includes(j.id))
     : [];
   const primaryRecord = selectedRecords[0] || null;
+  const selectedDistance =
+    userLocation && selected
+      ? formatDistance(
+          haversineMeters(
+            userLocation.lat,
+            userLocation.lng,
+            selected.latitude,
+            selected.longitude
+          )
+        )
+      : null;
 
   return (
     <AppShell fullBleed>
@@ -96,6 +120,8 @@ export default function MapAlbumPage() {
             selectedId={selected?.id || null}
             onSelect={(f) => setSelected(f)}
             onViewportChange={handleViewportChange}
+            userLocation={userLocation}
+            onUserLocationUpdate={setUserLocation}
             zoomControlRef={controlsRef}
           />
 
@@ -219,10 +245,11 @@ export default function MapAlbumPage() {
                   </span>
                 </div>
                 {selected.rating && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <StarRating value={selected.rating} size="sm" />
                     <span className="font-body font-bold text-[10px] text-ink-soft">
                       · {selected.category}
+                      {selectedDistance ? ` · ${selectedDistance} dari kamu` : ""}
                     </span>
                   </div>
                 )}
@@ -279,6 +306,11 @@ export default function MapAlbumPage() {
                         · {primaryRecord.category} · {primaryRecord.payload.pricePerPortion}
                       </span>
                     </div>
+                    {selectedDistance && (
+                      <div className="mt-2 inline-flex items-center rounded-full bg-paper-chip border-[1.4px] border-ink-black px-2.5 py-0.5 font-body font-extrabold text-[11px]">
+                        Jarak dari posisimu: {selectedDistance}
+                      </div>
+                    )}
                   </div>
 
                   <div className="rounded-2xl bg-paper-canvas border-[1.6px] border-ink-black p-3.5">

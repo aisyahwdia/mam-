@@ -45,16 +45,13 @@ const DATA_DIR = path.join(process.cwd(), ".data");
 const DB_FILE = path.join(DATA_DIR, "mam-db.json");
 
 function defaultArtForCategory(category: string): FoodArtKey {
-  if (category === "Kopi") return "coffee";
-  if (category === "Dessert") return "bakery";
-  if (category === "Street Food") return "satay";
-  if (category === "Lokal") return "burger";
+  if (category === "Minuman") return "coffee";
   return "ramen";
 }
 
 function mapSupabaseRecord(row: Record<string, unknown>): JournalRecord {
   const payload = (row.payload_json || {}) as Partial<JournalPayload>;
-  const category = String(row.category || "Bakso & Mie") as FoodCategory;
+  const category = String(row.category || "Makanan") as FoodCategory;
   const artKey = (payload.artKey || defaultArtForCategory(category)) as FoodArtKey;
   const rawPhotos = Array.isArray(payload.photos) ? payload.photos : [];
   const photos =
@@ -99,7 +96,7 @@ function mapSupabaseWishlist(row: Record<string, unknown>): WishlistItem {
     id: String(row.id),
     userId: String(row.user_id),
     title: String(row.title),
-    category: String(row.category || "Bakso & Mie") as FoodCategory,
+    category: String(row.category || "Makanan") as FoodCategory,
     area: String(row.area || "Jakarta"),
     note: String(row.note || ""),
     latitude: Number(row.latitude),
