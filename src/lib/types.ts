@@ -25,6 +25,12 @@ export interface JournalStats {
   value: number;
 }
 
+export interface MenuItem {
+  id: string;
+  name: string;
+  price: string;
+}
+
 export interface JournalPayload {
   area: string;
   address: string;
@@ -33,6 +39,7 @@ export interface JournalPayload {
   note: string;
   stats: JournalStats;
   photos: JournalPhoto[];
+  menuItems?: MenuItem[];
   artKey?: FoodArtKey;
   distanceLabel?: string;
 }
@@ -68,7 +75,36 @@ export interface SafeUser {
   displayName: string;
   title: string;
   role: UserRole;
+  avatarUrl?: string | null;
   createdAt: string;
+}
+
+export interface SocialUserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  totalPlaces: number;
+  level: number;
+  badgeName: string;
+  followersCount: number;
+  followingCount: number;
+  mutualsCount: number;
+  isFollowing: boolean;
+  isFollowedBy: boolean;
+  isMutual: boolean;
+  isSelf: boolean;
+}
+
+export interface SocialFeedItem {
+  journal: JournalRecord;
+  author: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl?: string | null;
+    level: number;
+  };
 }
 
 export interface MapClusterFeature {

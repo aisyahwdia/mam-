@@ -6,9 +6,11 @@ import { Search, MapPin, LayoutGrid } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SparkleButton } from "@/components/SparkleButton";
 import { StarRating } from "@/components/StarRating";
+import { LevelBadge } from "@/components/LevelBadge";
 import { useOfflineStatus } from "@/components/OfflineProvider";
 import { cacheJournalsLocally, getCachedJournals } from "@/lib/offline-db";
 import { getClientCache, setClientCache } from "@/lib/client-cache";
+import { getLevelProgress } from "@/lib/levels";
 import { FOOD_CATEGORIES, type JournalRecord } from "@/lib/types";
 
 export default function JournalFeedPage() {
@@ -78,9 +80,7 @@ export default function JournalFeedPage() {
     [journals]
   );
 
-  const level = Math.max(1, Math.floor(journals.length / 2) + 1);
-  const monthlyGoal = 20;
-  const pct = Math.min(100, Math.round((journals.length / monthlyGoal) * 100));
+  const levelInfo = getLevelProgress(journals.length);
 
   const formatDate = (iso: string) => {
     try {
@@ -98,8 +98,8 @@ export default function JournalFeedPage() {
       stats={{
         totalPlaces: journals.length,
         totalPhotos,
-        level,
-        monthlyGoal,
+        level: levelInfo.level,
+        monthlyGoal: levelInfo.nextTarget,
       }}
     >
       <div className="max-w-[1160px] mx-auto px-5 lg:px-9 pt-5 lg:pt-8 space-y-5 lg:space-y-6">
@@ -212,25 +212,32 @@ export default function JournalFeedPage() {
           </button>
         </div>
 
-        {/* Mobile RPG Progress Card (matches Figma 02!) */}
+        {/* Mobile RPG Mission Card */}
         <section className="lg:hidden rounded-[20px] bg-paper-white border-[1.8px] border-ink-black shadow-ink-md p-4 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-display font-semibold text-[15px]">
-              Misi Kuliner Bulan Ini
+              Misi Level Berikutnya
             </h2>
-            <span className="rounded-full bg-doodle-yellow border-[1.3px] border-ink-black px-2.5 py-0.5 font-display font-bold text-[11px]">
-              lv. {level}
-            </span>
+            <LevelBadge
+              level={levelInfo.level}
+              badgeName={levelInfo.badgeName}
+              icon={levelInfo.icon}
+              compact
+            />
           </div>
           <div className="w-full h-3 rounded-full bg-paper-canvas border-[1.5px] border-ink-black p-[2px]">
             <div
               className="h-full rounded-full bg-ink-black transition-all"
-              style={{ width: `${pct}%` }}
+              style={{ width: `${levelInfo.progressPct}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-[11px] font-body font-bold">
-            <span className="text-ink-soft">{journals.length} tempat dicatat</span>
-            <span className="text-ink-muted">target {monthlyGoal} tempat</span>
+            <span className="text-ink-soft">{levelInfo.badgeName}</span>
+            <span className="text-ink-muted">
+              {levelInfo.isMaxLevel
+                ? `${journals.length} tempat (MAX)`
+                : `${journals.length} / ${levelInfo.nextTarget} tempat`}
+            </span>
           </div>
         </section>
 
@@ -303,10 +310,16 @@ export default function JournalFeedPage() {
                       “{item.payload.note}”
                     </p>
                     <p className="font-body font-bold text-[10px] lg:text-[11px] text-ink-muted mt-0.5">
-                      {item.payload.area} · {formatDate(item.createdAt)}
-                      {item.payload.distanceLabel
-                        ? ` · ${item.payload.distanceLabel}`
-                        : ""}
+                      {[
+                        item.payload.area,
+                        formatDate(item.createdAt),
+                        item.payload.menuItems && item.payload.menuItems.length > 0
+                          ? `${item.payload.menuItems.length} menu`
+                          : "",
+                        item.payload.distanceLabel || "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   </div>
                 </Link>

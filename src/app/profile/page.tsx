@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, RefreshCw } from "lucide-react";
+import { Camera, LogOut, RefreshCw, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { LevelBadge } from "@/components/LevelBadge";
 import { useOfflineStatus } from "@/components/OfflineProvider";
 import { clearClientCache, getClientCache, setClientCache } from "@/lib/client-cache";
 import { clearOfflineUserData } from "@/lib/offline-db";
+import { LEVEL_TIERS, getLevelProgress } from "@/lib/levels";
 import type { ActivityLog } from "@/lib/types";
 
 interface StatsData {
@@ -25,12 +27,43 @@ const DEFAULT_STATS: StatsData = {
   totalPhotos: 0,
   avgRating: 0,
   level: 1,
-  monthlyGoal: 20,
+  monthlyGoal: 10,
 };
+
+async function compressAvatar(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas tidak tersedia"));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function ProfileDashboardPage() {
   const router = useRouter();
-  const { isOnline, pendingCount, isSyncing, currentUser, syncNow, refreshUser } = useOfflineStatus();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { isOnline, pendingCount, isSyncing, currentUser, syncNow, refreshUser } =
+    useOfflineStatus();
   const [logs, setLogs] = useState<ActivityLog[]>(
     () => getClientCache<ActivityLog[]>("activityLogs") ?? []
   );
@@ -38,7 +71,12 @@ export default function ProfileDashboardPage() {
     () => getClientCache<StatsData>("dashboardStats") ?? DEFAULT_STATS
   );
   const [syncMsg, setSyncMsg] = useState("");
+  const [avatarMsg, setAvatarMsg] = useState("");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const displayName = currentUser?.displayName || currentUser?.username || "User";
+  const avatarSrc = currentUser?.avatarUrl || "/logo.svg";
+  const levelInfo = getLevelProgress(stats.totalPlaces);
 
   useEffect(() => {
     refreshUser();
@@ -60,7 +98,61 @@ export default function ProfileDashboardPage() {
         }
       })
       .catch(() => {});
-  }, [pendingCount]);
+  }, [pendingCount, refreshUser]);
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setAvatarMsg("Pilih file gambar (JPG/PNG/WebP).");
+      return;
+    }
+    setUploadingAvatar(true);
+    setAvatarMsg("");
+    try {
+      const dataUrl = await compressAvatar(file);
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAvatarMsg(data.error || "Gagal menyimpan foto profil.");
+        return;
+      }
+      await refreshUser();
+      setAvatarMsg("Foto profil berhasil diperbarui ✓");
+    } catch {
+      setAvatarMsg("Gagal mengunggah foto profil.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleResetAvatar() {
+    setUploadingAvatar(true);
+    setAvatarMsg("");
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAvatarMsg(data.error || "Gagal mereset foto profil.");
+        return;
+      }
+      await refreshUser();
+      setAvatarMsg("Foto profil dikembalikan ke maskot MAM! ✓");
+    } catch {
+      setAvatarMsg("Gagal mereset foto profil.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
 
   async function handleSync() {
     const res = await syncNow();
@@ -81,8 +173,6 @@ export default function ProfileDashboardPage() {
     router.push("/login");
   }
 
-  const pct = Math.min(100, Math.round((stats.totalPlaces / stats.monthlyGoal) * 100));
-
   const formatAgo = (iso: string) => {
     const diffMin = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
     if (diffMin < 1) return "baru saja";
@@ -94,7 +184,7 @@ export default function ProfileDashboardPage() {
 
   return (
     <AppShell stats={stats}>
-      <div className="max-w-[680px] mx-auto px-5 pt-5 lg:pt-8 space-y-5">
+      <div className="max-w-[700px] mx-auto px-5 pt-5 lg:pt-8 space-y-5">
         {/* Header */}
         <header className="flex items-center justify-between">
           <h1 className="font-display font-bold text-xl lg:text-2xl">
@@ -118,14 +208,61 @@ export default function ProfileDashboardPage() {
           </div>
         </header>
 
-        {/* Paladin-style Foodie Card (Direct homage to Ref 1 & Figma 06!) */}
+        {/* Foodie Card with Avatar Upload & Mission-Based Level */}
         <section className="rounded-[24px] bg-paper-white border-[2px] border-ink-black shadow-ink-md p-6 flex flex-col items-center gap-3 text-center">
-          <img
-            src="/logo.svg"
-            alt={displayName}
-            className="w-24 h-24 rounded-full border-[2px] border-ink-black bg-paper-canvas"
-          />
-          <div>
+          <div className="relative">
+            <img
+              src={avatarSrc}
+              alt={displayName}
+              className="w-24 h-24 rounded-full border-[2px] border-ink-black bg-paper-canvas object-cover"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarChange}
+              className="sr-only"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              aria-label="Ubah foto profil"
+              className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-doodle-yellow border-[1.8px] border-ink-black shadow-ink-sm flex items-center justify-center hover:scale-105 transition-transform disabled:opacity-60"
+            >
+              <Camera className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-center">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              className="rounded-full bg-paper-canvas border-[1.4px] border-ink-black px-3 py-1 font-body font-extrabold text-[10px] hover:bg-doodle-yellow transition-colors disabled:opacity-60"
+            >
+              {uploadingAvatar ? "Menyimpan..." : "Ganti Foto Profil"}
+            </button>
+            {currentUser?.avatarUrl && (
+              <button
+                type="button"
+                onClick={handleResetAvatar}
+                disabled={uploadingAvatar}
+                className="inline-flex items-center gap-1 rounded-full bg-paper-white border-[1.4px] border-ink-black px-3 py-1 font-body font-extrabold text-[10px] hover:bg-paper-chip disabled:opacity-60"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          {avatarMsg && (
+            <p className="rounded-full bg-doodle-yellow border-[1.4px] border-ink-black px-3 py-1 font-body font-bold text-[11px]">
+              {avatarMsg}
+            </p>
+          )}
+
+          <div className="space-y-1">
             <h2 className="font-display font-bold text-[26px] leading-tight">
               {displayName}
             </h2>
@@ -134,16 +271,36 @@ export default function ProfileDashboardPage() {
                 @{currentUser.username}
               </p>
             )}
-            <p className="font-body font-bold text-xs text-ink-soft mt-0.5">
-              lv. {stats.level} ({stats.totalPlaces} / {stats.monthlyGoal} ulasan kuliner · ★ {stats.avgRating})
+            <div className="pt-1 flex justify-center">
+              <LevelBadge
+                level={levelInfo.level}
+                badgeName={levelInfo.badgeName}
+                icon={levelInfo.icon}
+                compact
+              />
+            </div>
+            <p className="font-body font-bold text-xs text-ink-soft pt-1">
+              {levelInfo.isMaxLevel
+                ? `Level Maksimum · ★ ${stats.avgRating}`
+                : `${levelInfo.remaining} tempat lagi ke Lv. ${levelInfo.level + 1} · ★ ${stats.avgRating}`}
             </p>
           </div>
 
-          <div className="w-full max-w-[340px] h-3.5 rounded-full bg-paper-white border-[1.8px] border-ink-black p-[2px]">
-            <div
-              className="h-full rounded-full bg-ink-black transition-all"
-              style={{ width: `${pct}%` }}
-            />
+          <div className="w-full max-w-[360px] space-y-1">
+            <div className="w-full h-3.5 rounded-full bg-paper-white border-[1.8px] border-ink-black p-[2px]">
+              <div
+                className="h-full rounded-full bg-ink-black transition-all"
+                style={{ width: `${levelInfo.progressPct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-body font-extrabold text-ink-muted">
+              <span>{stats.totalPlaces} tercatat</span>
+              <span>
+                {levelInfo.isMaxLevel
+                  ? "MAX"
+                  : `Target Lv. ${levelInfo.level + 1}: ${levelInfo.nextTarget} tempat`}
+              </span>
+            </div>
           </div>
 
           {/* 3 Circular Stats */}
@@ -162,6 +319,39 @@ export default function ProfileDashboardPage() {
                 </span>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Level Badge Collection */}
+        <section className="rounded-[20px] bg-paper-white border-[1.8px] border-ink-black shadow-ink-md p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-semibold text-sm tracking-wide">
+              KOLEKSI BADGE LEVEL
+            </h3>
+            <span className="font-body font-extrabold text-[10px] text-ink-muted">
+              {levelInfo.level} / {LEVEL_TIERS.length} terbuka
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {LEVEL_TIERS.map((tier) => {
+              const unlocked = stats.totalPlaces >= tier.minPlaces;
+              const targetLabel =
+                tier.minPlaces === 0
+                  ? "Badge awal"
+                  : unlocked
+                  ? `Terbuka (${tier.minPlaces}+ tempat)`
+                  : `Misi: ${tier.minPlaces} tempat makan`;
+              return (
+                <LevelBadge
+                  key={tier.level}
+                  level={tier.level}
+                  badgeName={tier.badgeName}
+                  icon={tier.icon}
+                  locked={!unlocked}
+                  targetLabel={targetLabel}
+                />
+              );
+            })}
           </div>
         </section>
 
@@ -193,7 +383,7 @@ export default function ProfileDashboardPage() {
           </button>
         </section>
 
-        {/* Audit Log Card (PRD Fase 5!) */}
+        {/* Audit Log Card */}
         <section className="rounded-[20px] bg-paper-white border-[1.8px] border-ink-black shadow-ink-md p-5 space-y-3">
           <h3 className="font-display font-semibold text-sm tracking-wide">
             RIWAYAT AKTIVITAS

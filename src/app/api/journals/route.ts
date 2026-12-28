@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
       note: parsed.data.note,
       stats: parsed.data.stats,
       photos: parsed.data.photos,
+      menuItems: parsed.data.menuItems,
       artKey: parsed.data.artKey,
     });
 

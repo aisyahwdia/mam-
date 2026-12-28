@@ -11,6 +11,7 @@ CREATE TABLE users (
   username VARCHAR(64) NOT NULL UNIQUE,
   email VARCHAR(255) NOT NULL UNIQUE,
   display_name VARCHAR(120) NOT NULL,
+  avatar_url TEXT NULL,
   password_hash VARCHAR(255) NOT NULL,
   role user_role NOT NULL DEFAULT 'user',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -61,6 +62,16 @@ CREATE TABLE wishlist_items (
 
 CREATE INDEX idx_wishlist_user_visited ON wishlist_items(user_id, visited, created_at DESC);
 
+CREATE TABLE follows (
+  follower_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  following_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (follower_id, following_id),
+  CONSTRAINT follows_no_self CHECK (follower_id <> following_id)
+);
+
+CREATE INDEX idx_follows_following ON follows(following_id);
+
 -- Defense-in-depth: enable Row Level Security on all tables.
 -- Backend uses SUPABASE_SERVICE_ROLE_KEY which bypasses RLS while enforcing
 -- strict per-user authorization in application code.
@@ -68,6 +79,7 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activity_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wishlist_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE follows ENABLE ROW LEVEL SECURITY;
 
 -- Optional explicit policies for direct PostgREST access via authenticated role:
 CREATE POLICY users_select_self ON users
@@ -81,3 +93,6 @@ CREATE POLICY activity_logs_select_own ON activity_logs
 
 CREATE POLICY wishlist_manage_own ON wishlist_items
   FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY follows_manage_own ON follows
+  FOR ALL USING (auth.uid() = follower_id) WITH CHECK (auth.uid() = follower_id);

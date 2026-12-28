@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { EMPTY_DASHBOARD_STATS, getDashboardStats } from "@/lib/db";
+import { EMPTY_DASHBOARD_STATS, getDashboardStats, getUserById } from "@/lib/db";
 
 export async function GET() {
   const session = await getSession();
@@ -13,16 +13,20 @@ export async function GET() {
     });
   }
 
-  const stats = await getDashboardStats(session.userId);
+  const [freshUser, stats] = await Promise.all([
+    getUserById(session.userId),
+    getDashboardStats(session.userId),
+  ]);
 
   return NextResponse.json({
     authenticated: true,
     user: {
       id: session.userId,
-      username: session.username,
-      displayName: session.displayName,
-      title: session.displayName,
-      role: session.role,
+      username: freshUser?.username || session.username,
+      displayName: freshUser?.displayName || session.displayName,
+      title: freshUser?.displayName || session.displayName,
+      role: freshUser?.role || session.role,
+      avatarUrl: freshUser?.avatarUrl ?? null,
     },
     stats,
   });

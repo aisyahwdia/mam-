@@ -10,6 +10,7 @@ export interface CurrentUserInfo {
   username: string;
   displayName: string;
   role: string;
+  avatarUrl?: string | null;
 }
 
 interface OfflineContextValue {

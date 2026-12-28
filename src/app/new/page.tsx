@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Camera, X, LocateFixed } from "lucide-react";
+import { ChevronLeft, Camera, X, LocateFixed, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SparkleButton } from "@/components/SparkleButton";
 import { StarRating } from "@/components/StarRating";
@@ -15,7 +15,7 @@ import {
   loadFormDraft,
   saveFormDraft,
 } from "@/lib/offline-db";
-import { FOOD_CATEGORIES, type FoodCategory } from "@/lib/types";
+import { FOOD_CATEGORIES, type FoodCategory, type MenuItem } from "@/lib/types";
 
 const MiniPinMap = dynamic(() => import("@/components/MiniPinMap"), {
   ssr: false,
@@ -38,9 +38,18 @@ interface FormState {
   address: string;
   city: string;
   pricePerPortion: string;
+  menuItems: MenuItem[];
   latitude: number;
   longitude: number;
   photos: { id: string; url: string; caption?: string }[];
+}
+
+function createEmptyMenuRow(): MenuItem {
+  return {
+    id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: "",
+    price: "",
+  };
 }
 
 const DEFAULT_FORM: FormState = {
@@ -51,10 +60,11 @@ const DEFAULT_FORM: FormState = {
   ambience: 4.2,
   value: 4.4,
   note: "",
-  area: "Kemang",
-  address: "Jl. Kemang Raya No. 18",
-  city: "Jakarta Selatan",
-  pricePerPortion: "Rp 45.000",
+  area: "",
+  address: "",
+  city: "",
+  pricePerPortion: "",
+  menuItems: [{ id: "m-1", name: "", price: "" }],
   latitude: -6.2615,
   longitude: 106.8131,
   photos: [],
@@ -109,7 +119,22 @@ export default function NewJournalPage() {
         saved.category && FOOD_CATEGORIES.includes(saved.category)
           ? saved.category
           : "Makanan";
-      setForm((prev) => ({ ...prev, ...saved, category: validCategory }));
+      const isStaleDemoDraft =
+        !saved.title && !saved.note && saved.area === "Kemang";
+      const restoredMenuItems =
+        Array.isArray(saved.menuItems) && saved.menuItems.length > 0
+          ? saved.menuItems
+          : [{ id: "m-1", name: "", price: "" }];
+      setForm((prev) => ({
+        ...prev,
+        ...saved,
+        category: validCategory,
+        area: isStaleDemoDraft ? "" : saved.area ?? "",
+        address: isStaleDemoDraft ? "" : saved.address ?? "",
+        city: isStaleDemoDraft ? "" : saved.city ?? "",
+        pricePerPortion: isStaleDemoDraft ? "" : saved.pricePerPortion ?? "",
+        menuItems: restoredMenuItems,
+      }));
       setDraftStatus("Draft dipulihkan ✓");
     }
     setHydrated(true);
@@ -182,16 +207,32 @@ export default function NewJournalPage() {
       return;
     }
 
+    const cleanedMenuItems = form.menuItems
+      .map((m) => ({
+        id: m.id,
+        name: m.name.trim(),
+        price: m.price.trim(),
+      }))
+      .filter((m) => m.name.length > 0);
+
+    const derivedPrice =
+      form.pricePerPortion.trim() ||
+      (cleanedMenuItems.length === 1
+        ? cleanedMenuItems[0].price
+        : cleanedMenuItems.length > 1
+        ? `${cleanedMenuItems.length} menu tercatat`
+        : "");
+
     const payload = {
       title: form.title.trim(),
       category: form.category,
       rating: form.rating,
       latitude: form.latitude,
       longitude: form.longitude,
-      area: form.area.trim() || "Jakarta",
+      area: form.area.trim(),
       address: form.address.trim(),
-      city: form.city.trim() || "Jakarta Selatan",
-      pricePerPortion: form.pricePerPortion.trim() || "Rp 0",
+      city: form.city.trim(),
+      pricePerPortion: derivedPrice,
       note: form.note.trim(),
       stats: {
         taste: form.taste,
@@ -199,6 +240,7 @@ export default function NewJournalPage() {
         value: form.value,
       },
       photos: form.photos,
+      menuItems: cleanedMenuItems,
     };
 
     setSubmitting(true);
@@ -396,15 +438,120 @@ export default function NewJournalPage() {
               </div>
             </div>
 
-            <div className="rounded-[14px] bg-paper-canvas border-[1.6px] border-ink-black px-4 py-3 flex items-center justify-between gap-2">
-              <span className="font-body font-extrabold text-[11px] tracking-wide">
-                RATING KESELURUHAN
-              </span>
-              <StarRating
-                value={form.rating}
-                onChange={(val) => setForm({ ...form, rating: val, taste: val })}
-                size="md"
-              />
+            <div className="rounded-[14px] bg-paper-canvas border-[1.6px] border-ink-black px-4 py-3 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span className="font-body font-extrabold text-[11px] tracking-wide">
+                  RATING KESELURUHAN
+                </span>
+                <StarRating
+                  value={form.rating}
+                  onChange={(val) => setForm({ ...form, rating: val, taste: val })}
+                  size="md"
+                  allowDecimal
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-dashed border-ink-black/25">
+                {[
+                  { key: "taste" as const, label: "Rasa" },
+                  { key: "ambience" as const, label: "Suasana" },
+                  { key: "value" as const, label: "Harga/Porsi" },
+                ].map(({ key, label }) => (
+                  <div key={key} className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-body font-extrabold">
+                      <span>{label}</span>
+                      <span>{form[key].toFixed(1)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={5}
+                      step={0.1}
+                      value={form[key]}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          [key]: Number(parseFloat(e.target.value).toFixed(1)),
+                        })
+                      }
+                      className="w-full accent-ink-black cursor-pointer"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Dynamic Menu Items & Side-by-Side Prices */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-body font-extrabold text-[11px] tracking-wide">
+                  MENU YANG DIPESAN &amp; HARGA
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      menuItems: [...prev.menuItems, createEmptyMenuRow()],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-doodle-yellow border-[1.4px] border-ink-black px-2.5 py-1 font-body font-extrabold text-[10px] hover:translate-y-[-1px] transition-transform"
+                >
+                  <Plus className="w-3 h-3" />
+                  Tambah Menu
+                </button>
+              </div>
+              <div className="space-y-2">
+                {form.menuItems.map((item, idx) => (
+                  <div key={item.id} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={item.name}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          menuItems: prev.menuItems.map((m) =>
+                            m.id === item.id ? { ...m, name: e.target.value } : m
+                          ),
+                        }))
+                      }
+                      placeholder={`Menu ${idx + 1} (mis. Ramen Ayam)`}
+                      className="min-w-0 flex-1 rounded-[12px] bg-paper-canvas border-[1.5px] border-ink-black px-3 py-2 font-body font-bold text-xs sm:text-sm focus:outline-none focus:bg-paper-white"
+                    />
+                    <input
+                      type="text"
+                      value={item.price}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          menuItems: prev.menuItems.map((m) =>
+                            m.id === item.id ? { ...m, price: e.target.value } : m
+                          ),
+                        }))
+                      }
+                      placeholder="Rp 35.000"
+                      className="w-28 sm:w-36 shrink-0 rounded-[12px] bg-paper-canvas border-[1.5px] border-ink-black px-3 py-2 font-body font-bold text-xs sm:text-sm focus:outline-none focus:bg-paper-white"
+                    />
+                    {form.menuItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            menuItems: prev.menuItems.filter((m) => m.id !== item.id),
+                          }))
+                        }
+                        aria-label={`Hapus menu ${idx + 1}`}
+                        className="w-9 h-9 shrink-0 rounded-full bg-paper-white border-[1.4px] border-ink-black flex items-center justify-center hover:bg-doodle-yellow"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="font-body font-bold text-[10px] text-ink-muted">
+                Catat setiap makanan/minuman beserta harganya di sebelahnya agar teman bisa tahu!
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -429,21 +576,19 @@ export default function NewJournalPage() {
                   type="text"
                   value={form.area}
                   onChange={(e) => setForm({ ...form, area: e.target.value })}
-                  placeholder="Kemang"
+                  placeholder="Contoh: Blok M / Pondok"
                   className="w-full rounded-[14px] bg-paper-canvas border-[1.6px] border-ink-black px-3.5 py-2 font-body font-bold text-sm focus:outline-none focus:bg-paper-white"
                 />
               </div>
               <div className="space-y-1.5">
                 <label className="block font-body font-extrabold text-[11px] tracking-wide">
-                  PERKIRAAN HARGA / PORSI
+                  KOTA (OPSIONAL)
                 </label>
                 <input
                   type="text"
-                  value={form.pricePerPortion}
-                  onChange={(e) =>
-                    setForm({ ...form, pricePerPortion: e.target.value })
-                  }
-                  placeholder="Rp 48.000"
+                  value={form.city}
+                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+                  placeholder="Contoh: Padang / Jakarta"
                   className="w-full rounded-[14px] bg-paper-canvas border-[1.6px] border-ink-black px-3.5 py-2 font-body font-bold text-sm focus:outline-none focus:bg-paper-white"
                 />
               </div>

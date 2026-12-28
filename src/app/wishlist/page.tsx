@@ -43,7 +43,7 @@ export default function WishlistPage() {
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<FoodCategory>("Makanan");
-  const [area, setArea] = useState("Kemang");
+  const [area, setArea] = useState("");
   const [note, setNote] = useState("");
   const [radiusMeters, setRadiusMeters] = useState(500);
   const [latitude, setLatitude] = useState(-6.2615);
@@ -162,7 +162,7 @@ export default function WishlistPage() {
         body: JSON.stringify({
           title: title.trim(),
           category,
-          area: area.trim() || "Jakarta",
+          area: area.trim(),
           note: note.trim(),
           latitude,
           longitude,
@@ -359,7 +359,7 @@ export default function WishlistPage() {
                       type="text"
                       value={area}
                       onChange={(e) => setArea(e.target.value)}
-                      placeholder="Blok M"
+                      placeholder="Contoh: Blok M / Pondok"
                       className="w-full rounded-[14px] bg-paper-canvas border-[1.6px] border-ink-black px-3 py-2 font-body font-bold text-sm focus:outline-none focus:bg-paper-white"
                     />
                   </div>
@@ -483,8 +483,14 @@ export default function WishlistPage() {
                         )}
                       </div>
                       <div className="font-body font-bold text-[11px] text-ink-soft">
-                        {item.category} · {item.area} · radius {formatDistance(item.radiusMeters)}
-                        {dist !== null ? ` · ${formatDistance(dist)} dari kamu` : ""}
+                        {[
+                          item.category,
+                          item.area,
+                          `radius ${formatDistance(item.radiusMeters)}`,
+                          dist !== null ? `${formatDistance(dist)} dari kamu` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     </div>
                     <button

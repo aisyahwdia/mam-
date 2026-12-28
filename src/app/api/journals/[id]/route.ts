@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteJournal, ForbiddenError, getJournalById, updateJournal } from "@/lib/db";
+import {
+  areMutuals,
+  deleteJournal,
+  ForbiddenError,
+  getJournalById,
+  getUserById,
+  updateJournal,
+} from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { updateJournalSchema } from "@/lib/validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -21,10 +28,27 @@ export async function GET(_req: NextRequest, context: RouteContext) {
   if (!journal) {
     return NextResponse.json({ error: "Ulasan tidak ditemukan" }, { status: 404 });
   }
-  if (session.role !== "admin" && journal.userId !== session.userId) {
+  const isOwner = journal.userId === session.userId;
+  const isAdmin = session.role === "admin";
+  const isMutual = !isOwner && !isAdmin ? await areMutuals(session.userId, journal.userId) : false;
+
+  if (!isOwner && !isAdmin && !isMutual) {
     return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
   }
-  return NextResponse.json({ journal });
+
+  const authorUser = await getUserById(journal.userId);
+  return NextResponse.json({
+    journal,
+    isOwner,
+    author: authorUser
+      ? {
+          id: authorUser.id,
+          username: authorUser.username,
+          displayName: authorUser.displayName,
+          avatarUrl: authorUser.avatarUrl ?? null,
+        }
+      : null,
+  });
 }
 
 export async function PATCH(req: NextRequest, context: RouteContext) {

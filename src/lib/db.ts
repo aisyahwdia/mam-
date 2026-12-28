@@ -7,15 +7,25 @@ import type {
   FoodCategory,
   JournalPayload,
   JournalRecord,
+  MenuItem,
   SafeUser,
+  SocialFeedItem,
+  SocialUserProfile,
   UserRole,
   WishlistItem,
 } from "./types";
 import { getFoodArtDataUrl } from "./food-art";
+import { getLevelProgress } from "./levels";
 import { getSupabaseAdmin } from "./supabase";
 
 interface StoredUser extends SafeUser {
   passwordHash: string;
+}
+
+interface FollowEdge {
+  followerId: string;
+  followingId: string;
+  createdAt: string;
 }
 
 interface DatabaseState {
@@ -23,6 +33,7 @@ interface DatabaseState {
   records: JournalRecord[];
   activityLogs: ActivityLog[];
   wishlist?: WishlistItem[];
+  follows?: FollowEdge[];
 }
 
 export class ForbiddenError extends Error {
@@ -38,8 +49,35 @@ export const EMPTY_DASHBOARD_STATS = {
   totalPhotos: 0,
   avgRating: 0,
   level: 1,
-  monthlyGoal: 20,
+  badgeName: "Pencicip Pemula",
+  nextLevelTarget: 10,
+  levelMinPlaces: 0,
+  levelProgressPct: 0,
+  monthlyGoal: 10,
 };
+
+function isMissingAvatarColumnError(err: { message?: string } | null | undefined): boolean {
+  const msg = (err?.message || "").toLowerCase();
+  return msg.includes("avatar_url");
+}
+
+function isMissingFollowsTableError(err: { message?: string; code?: string } | null | undefined): boolean {
+  const msg = (err?.message || "").toLowerCase();
+  return err?.code === "42P01" || (msg.includes("follows") && (msg.includes("does not exist") || msg.includes("schema cache") || msg.includes("could not find")));
+}
+
+function mapSupabaseUser(data: Record<string, unknown>): SafeUser {
+  return {
+    id: String(data.id),
+    username: String(data.username),
+    email: String(data.email),
+    displayName: String(data.display_name),
+    title: String(data.display_name),
+    role: (data.role === "admin" ? "admin" : "user") as UserRole,
+    avatarUrl: data.avatar_url ? String(data.avatar_url) : null,
+    createdAt: String(data.created_at),
+  };
+}
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const DB_FILE = path.join(DATA_DIR, "mam-db.json");
@@ -65,6 +103,16 @@ function mapSupabaseRecord(row: Record<string, unknown>): JournalRecord {
           },
         ];
 
+  const rawMenuItems = Array.isArray(payload.menuItems)
+    ? payload.menuItems
+        .filter((m): m is MenuItem => Boolean(m && typeof m === "object" && "name" in m && String(m.name).trim()))
+        .map((m, idx) => ({
+          id: String(m.id || `m-${idx}`),
+          name: String(m.name).trim(),
+          price: String(m.price || "").trim(),
+        }))
+    : [];
+
   return {
     id: String(row.id),
     userId: String(row.user_id),
@@ -75,13 +123,14 @@ function mapSupabaseRecord(row: Record<string, unknown>): JournalRecord {
     longitude: Number(row.longitude),
     rating: Number(row.rating),
     payload: {
-      area: payload.area || "Jakarta",
+      area: payload.area || "",
       address: payload.address || "",
-      city: payload.city || "Jakarta Selatan",
-      pricePerPortion: payload.pricePerPortion || "Rp 0",
+      city: payload.city || "",
+      pricePerPortion: payload.pricePerPortion || "",
       note: payload.note || "",
       stats: payload.stats || { taste: Number(row.rating), ambience: 4.2, value: 4.4 },
       photos,
+      menuItems: rawMenuItems,
       artKey,
       distanceLabel: payload.distanceLabel,
     },
@@ -97,7 +146,7 @@ function mapSupabaseWishlist(row: Record<string, unknown>): WishlistItem {
     userId: String(row.user_id),
     title: String(row.title),
     category: String(row.category || "Makanan") as FoodCategory,
-    area: String(row.area || "Jakarta"),
+    area: String(row.area || ""),
     note: String(row.note || ""),
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
@@ -113,6 +162,7 @@ function buildSeedState(): DatabaseState {
     records: [],
     activityLogs: [],
     wishlist: [],
+    follows: [],
   };
 }
 
@@ -163,34 +213,27 @@ export async function findUserByIdentifier(identifier: string): Promise<StoredUs
   const q = identifier.trim().toLowerCase();
   const sb = getSupabaseAdmin();
   if (sb) {
-    const byEmail = await sb
-      .from("users")
-      .select("id, username, email, display_name, password_hash, role, created_at")
-      .eq("email", q)
-      .limit(1)
-      .maybeSingle();
+    const selectWithAvatar = "id, username, email, display_name, avatar_url, password_hash, role, created_at";
+    const selectBase = "id, username, email, display_name, password_hash, role, created_at";
 
-    let data = !byEmail.error ? byEmail.data : null;
+    let byEmail = await sb.from("users").select(selectWithAvatar).eq("email", q).limit(1).maybeSingle();
+    if (isMissingAvatarColumnError(byEmail.error)) {
+      byEmail = await sb.from("users").select(selectBase).eq("email", q).limit(1).maybeSingle();
+    }
+
+    let data = !byEmail.error ? (byEmail.data as Record<string, unknown> | null) : null;
     if (!data) {
-      const byUsername = await sb
-        .from("users")
-        .select("id, username, email, display_name, password_hash, role, created_at")
-        .eq("username", q)
-        .limit(1)
-        .maybeSingle();
-      if (!byUsername.error) data = byUsername.data;
+      let byUsername = await sb.from("users").select(selectWithAvatar).eq("username", q).limit(1).maybeSingle();
+      if (isMissingAvatarColumnError(byUsername.error)) {
+        byUsername = await sb.from("users").select(selectBase).eq("username", q).limit(1).maybeSingle();
+      }
+      if (!byUsername.error) data = byUsername.data as Record<string, unknown> | null;
     }
 
     if (!data) return undefined;
     return {
-      id: String(data.id),
-      username: String(data.username),
-      email: String(data.email),
-      displayName: String(data.display_name),
-      title: String(data.display_name),
-      role: (data.role === "admin" ? "admin" : "user") as UserRole,
+      ...mapSupabaseUser(data),
       passwordHash: String(data.password_hash),
-      createdAt: String(data.created_at),
     };
   }
 
@@ -198,6 +241,80 @@ export async function findUserByIdentifier(identifier: string): Promise<StoredUs
   return db.users.find(
     (u) => u.email.toLowerCase() === q || u.username.toLowerCase() === q
   );
+}
+
+export async function getUserById(userId: string): Promise<SafeUser | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    let res = await sb
+      .from("users")
+      .select("id, username, email, display_name, avatar_url, role, created_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (isMissingAvatarColumnError(res.error)) {
+      res = await sb
+        .from("users")
+        .select("id, username, email, display_name, role, created_at")
+        .eq("id", userId)
+        .maybeSingle();
+    }
+    if (res.error || !res.data) return null;
+    return mapSupabaseUser(res.data as Record<string, unknown>);
+  }
+
+  const db = readDb();
+  const u = db.users.find((x) => x.id === userId);
+  if (!u) return null;
+  const { passwordHash: _pw, ...safe } = u;
+  void _pw;
+  return safe;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  patch: { displayName?: string; avatarUrl?: string | null }
+): Promise<SafeUser | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const payload: Record<string, unknown> = {};
+    if (patch.displayName !== undefined) payload.display_name = patch.displayName;
+    if (patch.avatarUrl !== undefined) payload.avatar_url = patch.avatarUrl;
+
+    if (Object.keys(payload).length === 0) {
+      return getUserById(userId);
+    }
+
+    const res = await sb
+      .from("users")
+      .update(payload)
+      .eq("id", userId)
+      .select("id, username, email, display_name, avatar_url, role, created_at")
+      .maybeSingle();
+
+    if (isMissingAvatarColumnError(res.error)) {
+      throw new Error(
+        "Kolom avatar_url belum ada di Supabase. Jalankan file db/migration_v2_social_avatar.sql di Supabase SQL Editor."
+      );
+    }
+    if (res.error) throw new Error(res.error.message || "Gagal memperbarui profil");
+    if (!res.data) return null;
+    return mapSupabaseUser(res.data as Record<string, unknown>);
+  }
+
+  const db = readDb();
+  const idx = db.users.findIndex((u) => u.id === userId);
+  if (idx === -1) return null;
+  const next: StoredUser = {
+    ...db.users[idx],
+    displayName: patch.displayName ?? db.users[idx].displayName,
+    title: patch.displayName ?? db.users[idx].title,
+    avatarUrl: patch.avatarUrl !== undefined ? patch.avatarUrl : db.users[idx].avatarUrl ?? null,
+  };
+  db.users[idx] = next;
+  writeDb(db);
+  const { passwordHash: _pw, ...safe } = next;
+  void _pw;
+  return safe;
 }
 
 export async function createUser(input: {
@@ -376,17 +493,19 @@ export async function createJournal(input: {
   note: string;
   stats: { taste: number; ambience: number; value: number };
   photos: { id: string; url: string; caption?: string }[];
+  menuItems?: MenuItem[];
   artKey?: FoodArtKey;
 }): Promise<JournalRecord> {
   const artKey = input.artKey || defaultArtForCategory(input.category);
   const payload: JournalPayload = {
-    area: input.area || input.city,
-    address: input.address || input.area,
-    city: input.city || "Jakarta Selatan",
-    pricePerPortion: input.pricePerPortion || "Rp 0",
+    area: input.area || input.city || "",
+    address: input.address || "",
+    city: input.city || "",
+    pricePerPortion: input.pricePerPortion || "",
     note: input.note,
     stats: input.stats,
     photos: input.photos,
+    menuItems: (input.menuItems || []).filter((m) => m.name.trim().length > 0),
     artKey,
     distanceLabel: "Baru saja",
   };
@@ -470,6 +589,7 @@ export async function updateJournal(
     note: string;
     stats: { taste: number; ambience: number; value: number };
     photos: { id: string; url: string; caption?: string }[];
+    menuItems: MenuItem[];
   }>,
   isAdmin = false
 ): Promise<JournalRecord | null> {
@@ -488,6 +608,7 @@ export async function updateJournal(
     note: patch.note ?? existing.payload.note,
     stats: patch.stats ?? existing.payload.stats,
     photos: patch.photos ?? existing.payload.photos,
+    menuItems: patch.menuItems ?? existing.payload.menuItems ?? [],
   };
 
   const sb = getSupabaseAdmin();
@@ -642,19 +763,24 @@ export async function listActivityLogs(
 
 export async function getDashboardStats(userId?: string) {
   const items = await listJournals({ userId, limit: 500 });
-  const cities = new Set(items.map((i) => i.payload.city || i.payload.area));
+  const cities = new Set(items.map((i) => i.payload.city || i.payload.area).filter(Boolean));
   const photoCount = items.reduce((acc, i) => acc + (i.payload.photos?.length || 1), 0);
   const avgRating =
     items.length > 0
       ? Number((items.reduce((acc, i) => acc + i.rating, 0) / items.length).toFixed(1))
       : 0;
+  const lvl = getLevelProgress(items.length);
   return {
     totalPlaces: items.length,
     totalCities: cities.size,
     totalPhotos: photoCount,
     avgRating,
-    level: Math.max(1, Math.floor(items.length / 2) + 1),
-    monthlyGoal: 20,
+    level: lvl.level,
+    badgeName: lvl.badgeName,
+    nextLevelTarget: lvl.nextTarget,
+    levelMinPlaces: lvl.currentMin,
+    levelProgressPct: lvl.progressPct,
+    monthlyGoal: lvl.nextTarget,
   };
 }
 
@@ -878,4 +1004,332 @@ export async function deleteWishlistItem(
   });
   writeDb(db);
   return true;
+}
+
+// ============================================================
+// Social Hub (Follows, Mutuals, Search & Mutual Journal Feed)
+// ============================================================
+
+async function listAllUsersSafe(): Promise<SafeUser[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const withAvatar = await sb
+      .from("users")
+      .select("id, username, email, display_name, avatar_url, role, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (!withAvatar.error && withAvatar.data) {
+      return withAvatar.data.map((r) => mapSupabaseUser(r as Record<string, unknown>));
+    }
+    if (isMissingAvatarColumnError(withAvatar.error)) {
+      const baseRes = await sb
+        .from("users")
+        .select("id, username, email, display_name, role, created_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (baseRes.error || !baseRes.data) return [];
+      return baseRes.data.map((r) => mapSupabaseUser(r as Record<string, unknown>));
+    }
+    return [];
+  }
+  const db = readDb();
+  return db.users.map(({ passwordHash: _pw, ...safe }) => {
+    void _pw;
+    return safe;
+  });
+}
+
+async function listFollowEdges(): Promise<FollowEdge[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const res = await sb
+      .from("follows")
+      .select("follower_id, following_id, created_at")
+      .limit(5000);
+    if (res.error) {
+      if (isMissingFollowsTableError(res.error)) return [];
+      return [];
+    }
+    return (res.data || []).map((r) => ({
+      followerId: String(r.follower_id),
+      followingId: String(r.following_id),
+      createdAt: String(r.created_at),
+    }));
+  }
+  const db = readDb();
+  return db.follows || [];
+}
+
+async function countPlacesByUserIds(userIds: string[]): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (userIds.length === 0) return map;
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const res = await sb
+      .from("records")
+      .select("user_id")
+      .in("user_id", userIds)
+      .is("deleted_at", null);
+    if (!res.error && res.data) {
+      for (const row of res.data) {
+        const uid = String(row.user_id);
+        map.set(uid, (map.get(uid) || 0) + 1);
+      }
+    }
+    return map;
+  }
+  const db = readDb();
+  const idSet = new Set(userIds);
+  for (const r of db.records) {
+    if (!r.deletedAt && idSet.has(r.userId)) {
+      map.set(r.userId, (map.get(r.userId) || 0) + 1);
+    }
+  }
+  return map;
+}
+
+function buildSocialProfile(
+  target: SafeUser,
+  viewerId: string,
+  edges: FollowEdge[],
+  placeCount: number
+): SocialUserProfile {
+  const followingIds = new Set(
+    edges.filter((e) => e.followerId === target.id).map((e) => e.followingId)
+  );
+  const followerIds = new Set(
+    edges.filter((e) => e.followingId === target.id).map((e) => e.followerId)
+  );
+  let mutualsCount = 0;
+  for (const id of followingIds) {
+    if (followerIds.has(id)) mutualsCount++;
+  }
+  const isFollowing = edges.some(
+    (e) => e.followerId === viewerId && e.followingId === target.id
+  );
+  const isFollowedBy = edges.some(
+    (e) => e.followerId === target.id && e.followingId === viewerId
+  );
+  const lvl = getLevelProgress(placeCount);
+
+  return {
+    id: target.id,
+    username: target.username,
+    displayName: target.displayName,
+    avatarUrl: target.avatarUrl ?? null,
+    totalPlaces: placeCount,
+    level: lvl.level,
+    badgeName: lvl.badgeName,
+    followersCount: followerIds.size,
+    followingCount: followingIds.size,
+    mutualsCount,
+    isFollowing,
+    isFollowedBy,
+    isMutual: isFollowing && isFollowedBy,
+    isSelf: viewerId === target.id,
+  };
+}
+
+export async function areMutuals(userAId: string, userBId: string): Promise<boolean> {
+  if (!userAId || !userBId || userAId === userBId) return false;
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const res = await sb
+      .from("follows")
+      .select("follower_id, following_id")
+      .or(
+        `and(follower_id.eq.${userAId},following_id.eq.${userBId}),and(follower_id.eq.${userBId},following_id.eq.${userAId})`
+      );
+    if (res.error || !res.data) return false;
+    return res.data.length >= 2;
+  }
+  const db = readDb();
+  const edges = db.follows || [];
+  const aFollowsB = edges.some((e) => e.followerId === userAId && e.followingId === userBId);
+  const bFollowsA = edges.some((e) => e.followerId === userBId && e.followingId === userAId);
+  return aFollowsB && bFollowsA;
+}
+
+export async function followUser(
+  followerId: string,
+  followingId: string
+): Promise<{ ok: boolean; isMutual: boolean }> {
+  if (followerId === followingId) {
+    throw new Error("Tidak bisa mengikuti akun sendiri.");
+  }
+  const target = await getUserById(followingId);
+  if (!target) {
+    throw new Error("Pengguna tidak ditemukan.");
+  }
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const ins = await sb
+      .from("follows")
+      .upsert(
+        { follower_id: followerId, following_id: followingId },
+        { onConflict: "follower_id,following_id" }
+      );
+    if (ins.error) {
+      if (isMissingFollowsTableError(ins.error)) {
+        throw new Error(
+          "Fitur Social Hub memerlukan migrasi tabel follows di Supabase (db/migration_v2_social_avatar.sql)."
+        );
+      }
+      throw new Error(ins.error.message || "Gagal mengikuti pengguna.");
+    }
+    const mutual = await areMutuals(followerId, followingId);
+    return { ok: true, isMutual: mutual };
+  }
+
+  const db = readDb();
+  if (!db.follows) db.follows = [];
+  if (!db.follows.some((e) => e.followerId === followerId && e.followingId === followingId)) {
+    db.follows.push({ followerId, followingId, createdAt: new Date().toISOString() });
+    writeDb(db);
+  }
+  const isMutual = db.follows.some(
+    (e) => e.followerId === followingId && e.followingId === followerId
+  );
+  return { ok: true, isMutual };
+}
+
+export async function unfollowUser(followerId: string, followingId: string): Promise<boolean> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const res = await sb
+      .from("follows")
+      .delete()
+      .eq("follower_id", followerId)
+      .eq("following_id", followingId);
+    if (res.error) {
+      if (isMissingFollowsTableError(res.error)) {
+        throw new Error(
+          "Fitur Social Hub memerlukan migrasi tabel follows di Supabase (db/migration_v2_social_avatar.sql)."
+        );
+      }
+      throw new Error(res.error.message || "Gagal berhenti mengikuti.");
+    }
+    return true;
+  }
+
+  const db = readDb();
+  if (!db.follows) return true;
+  db.follows = db.follows.filter(
+    (e) => !(e.followerId === followerId && e.followingId === followingId)
+  );
+  writeDb(db);
+  return true;
+}
+
+export async function searchUsersForSocial(
+  viewerId: string,
+  query: string
+): Promise<SocialUserProfile[]> {
+  const q = query.trim().toLowerCase();
+  const [users, edges] = await Promise.all([listAllUsersSafe(), listFollowEdges()]);
+  const filtered = users.filter((u) => {
+    if (u.id === viewerId) return false;
+    if (!q) return true;
+    return (
+      u.username.toLowerCase().includes(q) ||
+      u.displayName.toLowerCase().includes(q)
+    );
+  });
+  const sliced = filtered.slice(0, 30);
+  const placeCounts = await countPlacesByUserIds(sliced.map((u) => u.id));
+  return sliced.map((u) =>
+    buildSocialProfile(u, viewerId, edges, placeCounts.get(u.id) || 0)
+  );
+}
+
+export async function getSocialHubData(viewerId: string): Promise<{
+  mutuals: SocialUserProfile[];
+  pendingFollowers: SocialUserProfile[];
+  followingOnly: SocialUserProfile[];
+  feed: SocialFeedItem[];
+}> {
+  const [users, edges] = await Promise.all([listAllUsersSafe(), listFollowEdges()]);
+  const placeCounts = await countPlacesByUserIds(users.map((u) => u.id));
+  const userMap = new Map(users.map((u) => [u.id, u]));
+
+  const profiles = users
+    .filter((u) => u.id !== viewerId)
+    .map((u) => buildSocialProfile(u, viewerId, edges, placeCounts.get(u.id) || 0));
+
+  const mutuals = profiles.filter((p) => p.isMutual);
+  const pendingFollowers = profiles.filter((p) => p.isFollowedBy && !p.isFollowing);
+  const followingOnly = profiles.filter((p) => p.isFollowing && !p.isFollowedBy);
+
+  const mutualIds = mutuals.map((m) => m.id);
+  let feed: SocialFeedItem[] = [];
+
+  if (mutualIds.length > 0) {
+    const sb = getSupabaseAdmin();
+    let journals: JournalRecord[] = [];
+    if (sb) {
+      const res = await sb
+        .from("records")
+        .select("*")
+        .in("user_id", mutualIds)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .limit(40);
+      if (!res.error && res.data) {
+        journals = res.data.map((r) => mapSupabaseRecord(r as Record<string, unknown>));
+      }
+    } else {
+      const db = readDb();
+      const mSet = new Set(mutualIds);
+      journals = db.records
+        .filter((r) => !r.deletedAt && mSet.has(r.userId))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 40);
+    }
+
+    feed = journals
+      .map((journal): SocialFeedItem | null => {
+        const author = userMap.get(journal.userId);
+        if (!author) return null;
+        const lvl = getLevelProgress(placeCounts.get(author.id) || 0);
+        return {
+          journal,
+          author: {
+            id: author.id,
+            username: author.username,
+            displayName: author.displayName,
+            avatarUrl: author.avatarUrl ?? null,
+            level: lvl.level,
+          },
+        };
+      })
+      .filter((x): x is SocialFeedItem => x !== null);
+  }
+
+  return { mutuals, pendingFollowers, followingOnly, feed };
+}
+
+export async function getMutualProfileByUsername(
+  viewerId: string,
+  username: string
+): Promise<{ profile: SocialUserProfile; journals: JournalRecord[] } | null> {
+  const q = username.trim().toLowerCase();
+  const [users, edges] = await Promise.all([listAllUsersSafe(), listFollowEdges()]);
+  const target = users.find((u) => u.username.toLowerCase() === q);
+  if (!target) return null;
+
+  const placeCounts = await countPlacesByUserIds([target.id]);
+  const profile = buildSocialProfile(
+    target,
+    viewerId,
+    edges,
+    placeCounts.get(target.id) || 0
+  );
+
+  const canViewJournals = profile.isSelf || profile.isMutual;
+  const journals = canViewJournals
+    ? await listJournals({ userId: target.id, limit: 100 })
+    : [];
+
+  return { profile, journals };
 }

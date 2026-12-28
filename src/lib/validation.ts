@@ -66,6 +66,12 @@ export const journalPhotoSchema = z.object({
   caption: z.string().max(160).optional().transform((v) => (v ? sanitizeText(v) : undefined)),
 });
 
+export const menuItemSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1, "Nama menu wajib diisi").max(120).transform(sanitizeText),
+  price: z.string().max(60).transform(sanitizeText).default(""),
+});
+
 export const createJournalSchema = z.object({
   title: z
     .string()
@@ -77,10 +83,10 @@ export const createJournalSchema = z.object({
   rating: z.number().min(1).max(5),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  area: z.string().min(1).max(80).transform(sanitizeText).default("Jakarta"),
+  area: z.string().max(80).transform(sanitizeText).default(""),
   address: z.string().max(240).transform(sanitizeText).default(""),
-  city: z.string().max(80).transform(sanitizeText).default("Jakarta Selatan"),
-  pricePerPortion: z.string().max(60).transform(sanitizeText).default("Rp 0"),
+  city: z.string().max(80).transform(sanitizeText).default(""),
+  pricePerPortion: z.string().max(60).transform(sanitizeText).default(""),
   note: z.string().min(2, "Catatan rasa wajib diisi").max(1200).transform(sanitizeText),
   stats: z
     .object({
@@ -90,6 +96,7 @@ export const createJournalSchema = z.object({
     })
     .default({ taste: 4.5, ambience: 4.2, value: 4.4 }),
   photos: z.array(journalPhotoSchema).max(5).default([]),
+  menuItems: z.array(menuItemSchema).max(30).default([]),
   artKey: z.enum(["ramen", "coffee", "bakery", "satay", "burger", "gelato"]).optional(),
 });
 
@@ -102,7 +109,7 @@ export const createWishlistSchema = z.object({
     .max(120)
     .transform(sanitizeText),
   category: z.enum(FOOD_CATEGORIES as [string, ...string[]]).default("Makanan"),
-  area: z.string().min(1).max(80).transform(sanitizeText).default("Jakarta"),
+  area: z.string().max(80).transform(sanitizeText).default(""),
   note: z.string().max(400).transform(sanitizeText).default(""),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -113,4 +120,26 @@ export const updateWishlistSchema = z.object({
   visited: z.boolean().optional(),
   radiusMeters: z.number().min(100).max(5000).optional(),
   note: z.string().max(400).transform(sanitizeText).optional(),
+});
+
+export const updateProfileSchema = z.object({
+  displayName: z
+    .string()
+    .min(2, "Nama tampilan minimal 2 karakter")
+    .max(80)
+    .transform(sanitizeText)
+    .optional(),
+  avatarUrl: z
+    .union([
+      z
+        .string()
+        .max(450_000, "Ukuran foto profil terlalu besar (maks ~300KB)")
+        .refine(isSafeImageUrl, "Format foto profil tidak valid"),
+      z.null(),
+    ])
+    .optional(),
+});
+
+export const followSchema = z.object({
+  targetUserId: z.string().min(1, "ID pengguna wajib diisi").max(80),
 });
